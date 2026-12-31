@@ -1,0 +1,15 @@
+id = "file-all"
+label = "Archive"
+
+[fileSelection]
+all = true
+
+[[items]]
+id = "archive"
+label = "Create archive"
+icon = "lucide:archive"
+shortcut = "a"
+
+[items.action]
+type = "exec"
+argv = ["python3", "/absolute/path/to/actions.py", "archive"]

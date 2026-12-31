@@ -1,0 +1,9 @@
+{
+  "uuid": "ing.ovenl.swirl",
+  "name": "Swirl",
+  "description": "Native Wayland radial menu placement for the optional Swirl GNOME build.",
+  "shell-version": ["50"],
+  "session-modes": ["user", "unlock-dialog"],
+  "version": 1,
+  "url": "https://ovenl.ing"
+}

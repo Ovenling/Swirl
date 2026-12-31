@@ -1,0 +1,27 @@
+id = "file-images"
+label = "Images"
+
+[fileSelection]
+kinds = ["image"]
+
+[[items]]
+id = "resize"
+label = "Resize"
+icon = "lucide:scaling"
+angle = 0
+shortcut = "r"
+
+[items.action]
+type = "exec"
+argv = ["python3", "/absolute/path/to/actions.py", "resize"]
+
+[[items]]
+id = "webp"
+label = "Convert to WebP"
+icon = "lucide:file-image"
+angle = 180
+shortcut = "w"
+
+[items.action]
+type = "exec"
+argv = ["python3", "/absolute/path/to/actions.py", "webp"]

@@ -1,0 +1,27 @@
+id = "file-videos"
+label = "Videos"
+
+[fileSelection]
+kinds = ["video"]
+
+[[items]]
+id = "extract-audio"
+label = "Extract audio"
+icon = "lucide:audio-lines"
+angle = 0
+shortcut = "e"
+
+[items.action]
+type = "exec"
+argv = ["python3", "/absolute/path/to/actions.py", "extract-audio"]
+
+[[items]]
+id = "convert-mp4"
+label = "Convert to MP4"
+icon = "lucide:file-video"
+angle = 180
+shortcut = "m"
+
+[items.action]
+type = "exec"
+argv = ["python3", "/absolute/path/to/actions.py", "mp4"]

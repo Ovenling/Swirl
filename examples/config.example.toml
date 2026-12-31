@@ -1,0 +1,6 @@
+schemaVersion = 1
+defaultMenu = "main"
+menuOrder = ["main"]
+
+[theme]
+preset = "round"

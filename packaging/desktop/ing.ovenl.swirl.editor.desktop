@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Swirl Menu Editor
+Comment=Create and edit radial menus
+Exec=swirl-editor
+Icon=ing.ovenl.swirl
+Terminal=false
+Categories=Settings;Utility;
+Keywords=radial;pie;menu;launcher;
+StartupNotify=true

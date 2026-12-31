@@ -1,0 +1,23 @@
+event=daemon_ready socket=/run/user/1000/ing.ovenl.swirl/control.sock menu=main
+event=press invocation_id=1 menu=main
+event=first_frame invocation_id=1 source=wp_presentation class=cold latency_ns=unknown metric_status=primer_clock_unavailable sync_output=true
+event=cancel invocation_id=1 reason=ShortcutBackend
+event=overlay_hidden invocation_id=1 source=wp_presentation hidden_kind=presentation latency_ns=5000000 metric_status=valid sync_output=true
+event=press invocation_id=2 menu=main
+event=first_frame invocation_id=2 source=wp_presentation class=warm latency_ns=10000000 metric_status=valid sync_output=true
+event=pointer_motion invocation_id=2 timestamp_ns=12000000
+event=highlight invocation_id=2 timestamp_ns=15000000
+event=cancel invocation_id=2 reason=ShortcutBackend
+event=overlay_hidden invocation_id=2 source=wp_presentation hidden_kind=presentation latency_ns=1000000 metric_status=valid sync_output=true
+event=press invocation_id=3 menu=main
+event=first_frame invocation_id=3 source=wp_presentation class=warm latency_ns=20000000 metric_status=valid sync_output=true
+event=pointer invocation_id=3
+event=selection_changed invocation_id=3 latency_ns=4000000
+event=cancel invocation_id=3 reason=ShortcutBackend
+event=overlay_hidden invocation_id=3 source=wp_presentation hidden_kind=presentation latency_ns=2000000 metric_status=valid sync_output=true
+event=press invocation_id=4 menu=main
+event=first_frame invocation_id=4 source=wp_presentation class=warm latency_ns=30000000 metric_status=valid sync_output=true
+event=pointer_motion invocation_id=4 timestamp_ns=34000000
+event=highlight_changed invocation_id=4 latency_ns=5000000
+event=cancel invocation_id=4 reason=ShortcutBackend
+event=overlay_hidden invocation_id=4 source=wp_presentation hidden_kind=presentation latency_ns=3000000 metric_status=valid sync_output=true

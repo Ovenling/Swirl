@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Swirl
+Comment=Radial command menu for X11 and Wayland
+Exec=swirld
+Icon=ing.ovenl.swirl
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+Categories=Utility;

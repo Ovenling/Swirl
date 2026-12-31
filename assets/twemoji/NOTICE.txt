@@ -1,0 +1,11 @@
+Twemoji 17.0.3
+
+Graphics by Twitter, Inc., jdecked and other contributors.
+https://github.com/jdecked/twemoji/tree/v17.0.3/assets/svg
+
+The artwork is licensed under the Creative Commons Attribution 4.0
+International license (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Swirl bundles the original SVG files in an indexed archive. The artwork is
+unchanged. Swirl draws it at the requested icon size.

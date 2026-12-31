@@ -1,0 +1,9 @@
+inputs:
+  # Match the packaging lock exactly; migrate development without upgrading tools.
+  nixpkgs:
+    url: github:NixOS/nixpkgs/5880666fd9eb563038431edb35c2d0aa595884e6
+  devenv:
+    url: github:cachix/devenv/a86a087d250cbae59adb95627bc4aa3069a87e6c?dir=src/modules
+  # Optional native fixtures only: MangoWC is absent from the packaging pin.
+  native-compositors:
+    url: github:NixOS/nixpkgs/83199d0d373dd3ac2b9a1996b1d0263f76ab7a4c

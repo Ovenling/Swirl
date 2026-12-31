@@ -1,0 +1,28 @@
+[Unit]
+Description=Swirl daemon
+# Start after the desktop has imported the graphical session environment.
+DefaultDependencies=no
+PartOf=graphical-session.target
+After=graphical-session.target
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionEnvironment=|WAYLAND_DISPLAY
+ConditionEnvironment=|DISPLAY
+StartLimitIntervalSec=30
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/swirld
+ExecStartPost=/bin/sh -c 'until "$$1" status >/dev/null 2>&1; do kill -0 "$$MAINPID" 2>/dev/null || exit 1; sleep 0.1; done' sh %h/.local/bin/swirl
+ExecStop=/bin/sh -c 'if test -n "$$MAINPID" && "$$1" quit >/dev/null; then while kill -0 "$$MAINPID" 2>/dev/null; do sleep 0.1; done; fi' sh %h/.local/bin/swirl
+Restart=on-failure
+RestartSec=2s
+TimeoutStartSec=10s
+TimeoutStopSec=10s
+# Leave applications launched by menu actions running.
+KillMode=process
+Slice=app.slice
+
+[Install]
+WantedBy=graphical-session.target

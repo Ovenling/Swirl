@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+export SWIRL_FONT="${SWIRL_FONT:-@INTER@}"
+export SWIRL_SEED_STARTER_MENU="${SWIRL_SEED_STARTER_MENU:-/usr/libexec/swirl/seed-starter-menu.sh}"
+exec "/usr/libexec/swirl/${0##*/}" "$@"

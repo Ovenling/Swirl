@@ -1,0 +1,12 @@
+id = "main"
+label = "Main"
+
+[[items]]
+id = "home"
+label = "Open Home"
+icon = "lucide:house"
+shortcut = "h"
+
+[items.action]
+type = "open"
+target = "@home@"

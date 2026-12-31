@@ -1,0 +1,19 @@
+Source: swirl
+Section: utils
+Priority: optional
+Maintainer: Yan Li <Yusyuriv@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), pkg-config, desktop-file-utils,
+ libwayland-dev, libxkbcommon-dev, libudev-dev, fonts-inter-variable
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://ovenl.ing/swirl/
+
+Package: swirl
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, libegl1, libgl1, libwayland-client0, libwayland-egl1,
+ libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcb1,
+ libxcursor1, libxi6, libxrandr2, libxrender1, libxfixes3, fontconfig, fonts-inter-variable, wl-clipboard, curl, ca-certificates, systemd
+Recommends: libgtk-3-bin, libglib2.0-bin, wireplumber, pipewire-bin
+Description: radial command menus and editor for X11 and Wayland
+ Show radial menus from shortcuts, navigate with a pointer or keyboard
+ and edit menus visually. Includes the optional GNOME Shell extension.

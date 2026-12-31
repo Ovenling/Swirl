@@ -1,0 +1,17 @@
+/target/
+/.jj-backend/
+__pycache__/
+*.py[cod]
+
+# Local devenv state; keep standalone development inputs and lock tracked.
+/.devenv/
+/devenv.local.nix
+/devenv.local.yaml
+
+# Local captures and benchmarking output. Test inputs live under tests/.
+/docs/verification/
+/docs/experiments/
+
+# Local development files
+/.codex/
+/.agents/

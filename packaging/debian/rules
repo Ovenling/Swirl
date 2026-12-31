@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+export CARGO_PROFILE_RELEASE_LTO = thin
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --frozen --release --workspace --features swirl-daemon/gnome
+
+override_dh_auto_test:
+	cargo test --frozen --release -p swirl-cli
+
+override_dh_auto_install:
+	bash packaging/install-native.sh debian/swirl
+
+# The package owns the graphical session dependency. No per-user enable scripts.
+override_dh_installsystemduser:

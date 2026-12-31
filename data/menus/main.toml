@@ -1,0 +1,12 @@
+id = "main"
+label = "Main"
+
+[[items]]
+id = "terminal"
+label = "Terminal"
+icon = "utilities-terminal"
+shortcut = "t"
+
+[items.action]
+type = "exec"
+argv = ["kitty"]

@@ -1,0 +1,65 @@
+[package]
+name = "swirl-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+gnome = []
+# Opt-in experiment: render on Vulkan, then read back into the existing wl_shm buffer.
+experimental-gpu = ["dep:egui-wgpu", "dep:wgpu"]
+
+[dependencies]
+ovenling-crossplatform = { workspace = true, features = ["software-painter"] }
+ovenling-tray.workspace = true
+ovenling-hotkeys = { workspace = true, features = ["native"] }
+brotli-decompressor = "5.0.3"
+toml = "0.9.11"
+cosmic-text.workspace = true
+egui.workspace = true
+futures-lite.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "webp"] }
+jxl-bitstream = "1.1.0"
+jxl-color = "0.11.0"
+jxl-frame = "0.13.3"
+jxl-oxide = { version = "0.12.6", default-features = false, features = ["moxcms"] }
+jxl-oxide-common = "1.0.0"
+png.workspace = true
+swirl-control.workspace = true
+swirl-core.workspace = true
+resvg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unicode-segmentation.workspace = true
+uuid.workspace = true
+gilrs = "0.11"
+
+[target.'cfg(windows)'.dependencies]
+swirl-windows = { path = "../swirl-windows" }
+uds_windows = "1.2.1"
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "gzip"] }
+
+[target.'cfg(unix)'.dependencies]
+egui-wgpu = { version = "0.33.3", default-features = false, optional = true }
+wgpu = { version = "27.0.1", default-features = false, features = ["std", "vulkan", "wgsl"], optional = true }
+async-channel.workspace = true
+async-io.workspace = true
+close_fds.workspace = true
+freedesktop-desktop-entry.workspace = true
+mlua.workspace = true
+rustix.workspace = true
+smithay-client-toolkit.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+zbus.workspace = true
+xkbcommon = "0.8"
+wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ovenling-wayland.workspace = true
+ovenling-x11.workspace = true

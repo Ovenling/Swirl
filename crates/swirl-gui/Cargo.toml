@@ -1,0 +1,37 @@
+[package]
+name = "swirl-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "swirld"
+path = "src/daemon.rs"
+
+[[bin]]
+name = "swirl-editor"
+path = "src/editor.rs"
+
+[dependencies]
+swirl-editor = { path = "../swirl-editor" }
+swirl-daemon = { path = "../swirl-daemon" }
+
+[target.'cfg(unix)'.dependencies]
+libloading = "0.8.9"
+
+# Use the daemon's real --check handler in a subprocess even when cargo
+# test does not build the cdylib.
+[[test]]
+name = "system_menus"
+harness = false
+
+[dev-dependencies]
+uuid.workspace = true
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

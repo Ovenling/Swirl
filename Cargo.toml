@@ -1,0 +1,73 @@
+[workspace]
+members = [
+  "crates/swirl-control",
+  "crates/swirl-core",
+  "crates/swirl-daemon",
+  "crates/swirl-editor",
+  "crates/swirl-gui",
+  "crates/swirl-cli",
+  "crates/swirl-windows",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+
+[workspace.dependencies]
+ovenling-windows = { git = "https://github.com/Ovenling/ovenling-crossplatform", rev = "1ccfcadf7a7da1317c8a8bf109ac231cf66e011c" }
+ovenling-crossplatform = { git = "https://github.com/Ovenling/ovenling-crossplatform", rev = "1ccfcadf7a7da1317c8a8bf109ac231cf66e011c" }
+ovenling-wayland = { git = "https://github.com/Ovenling/ovenling-crossplatform", rev = "1ccfcadf7a7da1317c8a8bf109ac231cf66e011c" }
+ovenling-x11 = { git = "https://github.com/Ovenling/ovenling-crossplatform", rev = "1ccfcadf7a7da1317c8a8bf109ac231cf66e011c" }
+ovenling-hotkeys = { git = "https://github.com/Ovenling/ovenling-hotkeys", rev = "b6ff4d7caf80a61c8f5fcc870fb89a9bf6d83372", default-features = false }
+ovenling-shortcut-editor = { git = "https://github.com/Ovenling/ovenling-hotkeys", rev = "b6ff4d7caf80a61c8f5fcc870fb89a9bf6d83372" }
+ovenling-tray = { git = "https://github.com/Ovenling/ovenling-ui", rev = "2306c9b9c40fcc01250957ca27e998cb21bf7473" }
+ovenling-ui = { git = "https://github.com/Ovenling/ovenling-ui", rev = "2306c9b9c40fcc01250957ca27e998cb21bf7473" }
+async-channel = "2.5.0"
+async-io = "2.6.0"
+close_fds = "0.3.2"
+cosmic-text = { version = "0.16.0", default-features = false, features = ["std", "swash"] }
+egui = { version = "0.33.3", default-features = false }
+freedesktop-desktop-entry = { version = "0.8.1", default-features = false }
+futures-lite = "2.6.1"
+mlua = { version = "=0.12.0", default-features = false, features = ["lua54", "vendored"] }
+png = "0.18.1"
+swirl-control = { path = "crates/swirl-control" }
+swirl-core = { path = "crates/swirl-core" }
+resvg = { version = "0.48.1", default-features = false }
+rustix = { version = "1.1.4", features = ["event", "fs", "net", "process", "time"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+thiserror = "2.0.18"
+unicode-segmentation = "1.12.0"
+wayland-client = "0.31.14"
+wayland-protocols = { version = "0.32.13", features = ["client", "unstable"] }
+uuid = { version = "1.23.0", features = ["v4"] }
+zbus = "5.15.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"
+
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
+
+# Keep application code at release speed and reduce resident dependency code.
+[profile.release.package."*"]
+opt-level = "s"
+
+# The CPU painter rasterizes every animated overlay frame.
+[profile.release.package.ovenling-crossplatform]
+opt-level = 3
+
+[profile.dev]
+debug = 1
+
+[profile.dev.package."*"]
+debug = 0

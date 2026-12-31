@@ -1,0 +1,25 @@
+[package]
+name = "swirl-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "swirl"
+path = "src/main.rs"
+
+[dependencies]
+swirl-control.workspace = true
+serde_json.workspace = true
+toml = "0.9.11"
+
+[target.'cfg(windows)'.dependencies]
+swirl-windows = { path = "../swirl-windows" }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[lints]
+workspace = true
+

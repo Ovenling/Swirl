@@ -1,0 +1,9 @@
+event=daemon_ready socket=/tmp/control.sock
+event=press invocation_id=1
+event=first_frame invocation_id=1 source=wp_presentation class=cold latency_ns=unknown metric_status=primer_clock_unavailable sync_output=true
+event=cancel invocation_id=1 reason=ShortcutBackend
+event=overlay_hidden invocation_id=1 source=wp_presentation hidden_kind=presentation latency_ns=1000000 metric_status=valid sync_output=true
+event=press invocation_id=2
+event=first_frame invocation_id=2 source=wp_presentation class=warm latency_ms=10 metric_status=valid sync_output=true
+event=cancel invocation_id=2 reason=ShortcutBackend
+event=overlay_hidden invocation_id=2 source=wp_presentation hidden_kind=presentation latency_ns=1000000 metric_status=valid sync_output=true

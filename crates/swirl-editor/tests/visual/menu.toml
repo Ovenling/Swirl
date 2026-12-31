@@ -1,0 +1,17 @@
+schemaVersion = 1
+defaultMenu = "main"
+[[menus]]
+id = "main"
+label = "Main"
+[[menus.items]]
+id = "browser"
+label = "Browser"
+[menus.items.action]
+type = "exec"
+argv = ["firefox"]
+[[menus.items]]
+id = "files"
+label = "Files"
+[menus.items.action]
+type = "exec"
+argv = ["nautilus"]
