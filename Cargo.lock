@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "swirl-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rustix 1.1.4",
  "serde_json",
@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "swirl-control"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "swirl-windows",
  "uds_windows",
@@ -3601,11 +3601,11 @@ dependencies = [
 
 [[package]]
 name = "swirl-core"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "swirl-daemon"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-channel",
  "async-io",
@@ -3654,7 +3654,7 @@ dependencies = [
 
 [[package]]
 name = "swirl-editor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ab_glyph",
  "bytemuck",
@@ -3685,7 +3685,7 @@ dependencies = [
 
 [[package]]
 name = "swirl-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libloading",
  "swirl-daemon",
@@ -3695,7 +3695,7 @@ dependencies = [
 
 [[package]]
 name = "swirl-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "egui",
  "futures-lite",

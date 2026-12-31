@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -85,11 +86,11 @@ class WindowsRelease(unittest.TestCase):
                 self.assertIn("draft=false", args)
                 return {**draft, "draft": False, "tag_name": tag, "immutable": True}
 
-            def gh(command, check):
+            def gh(command, check, **kwargs):
                 self.assertTrue(check)
                 if command[2] == "verify":
                     self.assertTrue(uploaded)
-                    return
+                    return subprocess.CompletedProcess(command, 0, stderr="")
                 self.assertEqual(command, [
                     "gh", "release", "upload", tag, "--repo", os.environ["GITHUB_REPOSITORY"],
                     str(self.output / self.name),
