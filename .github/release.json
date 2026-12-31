@@ -3,8 +3,7 @@
   "native": [
     "debian13",
     "ubuntu2604",
-    "fedora44",
-    "fedora45"
+    "fedora44"
   ],
   "nixPackages": [
     "swirl",

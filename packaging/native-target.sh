@@ -12,7 +12,7 @@ case "$format:$target:$ID:$VERSION_ID:$(uname -m)" in
         revision="1+$target"
         filename="${name}_$version-${revision}_amd64.deb"
         ;;
-    rpm:fedora44:fedora:44:x86_64|rpm:fedora45:fedora:45:x86_64)
+    rpm:fedora44:fedora:44:x86_64)
         revision="1.fc$VERSION_ID"
         filename="$name-$version-$revision.x86_64.rpm"
         ;;

@@ -1,7 +1,7 @@
 # Swirl releases
 
-GitHub Releases provides x86-64 packages for Debian 13, Ubuntu 26.04, Fedora 44,
-Fedora 45 and [Windows](#windows-x64).
+GitHub Releases provides x86-64 packages for Debian 13, Ubuntu 26.04, Fedora 44
+and [Windows](#windows-x64).
 Use the package that matches your distribution and release. For a downloaded DEB,
 run `sudo apt install ./<file>.deb` with the actual filename. For an RPM, use
 `sudo dnf install ./<file>.rpm`. The release manifest identifies each target,
@@ -75,10 +75,11 @@ in the [Windows build job](../.github/workflows/release.yml) and run
 `$CARGO_TARGET_DIR/windows` or `target/windows` by default.
 
 GitHub Actions checks executable architecture, console and GUI subsystems
-and DLL dependencies. A fresh Windows runner checks the installer digest
-and exercises installation, menu launch, cancellation, startup, shutdown,
-upgrade and removal. The test also verifies that a user edit survives
-reinstallation and removal. To repeat the test from the source checkout in a
+and DLL import names. Assembly verifies the installer checksum.
+
+The manual PowerShell test covers installation, menu launch, cancellation,
+startup, shutdown, upgrade and removal. The test also verifies that a user edit survives
+reinstallation and removal. To run the test from the source checkout in a
 disposable Windows account, pass the version shown in the installer filename.
 
 ```powershell
@@ -98,9 +99,8 @@ service start creates an Open Home menu only if no configuration exists.
 The native package includes the GNOME-enabled daemon and the companion
 extension. On GNOME Shell 50, sign out and back in after installation, then
 run `gnome-extensions enable ing.ovenl.swirl`. The extension supports Shell 50
-only. The stock GNOME sessions on [Debian 13](https://packages.debian.org/trixie/gnome-shell)
-and [Fedora 45](https://packages.fedoraproject.org/pkgs/gnome-shell/gnome-shell/)
-use Shell 48 and 51 respectively. Use a supported Wayland compositor there.
+only. The stock GNOME session on [Debian 13](https://packages.debian.org/trixie/gnome-shell)
+uses Shell 48. Use a supported Wayland compositor there.
 
 ## Install with Nix
 
