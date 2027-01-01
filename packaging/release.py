@@ -186,19 +186,12 @@ def assemble(source, destination, sbom):
     nix = json.loads((nix_dir / "nix-build.json").read_text())
     verify_nix(nix, version)
 
-
-    prefix = f'{settings["app"]}-{version}-source'
-    archive = destination / f"{prefix}.tar.gz"
-    with archive.open("wb") as stream:
-        subprocess.run(["git", "archive", "--format=tar.gz", f"--prefix={prefix}/", commit],
-                       stdout=stream, check=True)
     shutil.copyfile(sbom, destination / "source.spdx.json")
     write_json(destination / "release-manifest.json", {
         "repository": os.environ["GITHUB_REPOSITORY"],
         "workflowRun": os.environ["GITHUB_RUN_ID"],
         "commit": commit,
         "version": version,
-        "source": {"name": archive.name, "sha256": digest(archive)},
         "sbom": {"name": "source.spdx.json", "sha256": digest(sbom)},
         "nix": {"system": "x86_64-linux", "builds": nix},
         "native": builds,
@@ -213,12 +206,11 @@ def checksum_list(hashes):
 
 
 def release_assets(directory, settings, version, commit):
-    archive = f'{settings["app"]}-{version}-source.tar.gz'
     windows = windows_identity(version, commit)
     names = {
         *(package_asset(target, version) for target in settings["native"]),
         windows["name"],
-        archive, "source.spdx.json", "release-manifest.json",
+        "source.spdx.json", "release-manifest.json",
     }
     check_files(directory, names | {"SHA256SUMS"})
     checksums = directory / "SHA256SUMS"
@@ -234,9 +226,8 @@ def release_assets(directory, settings, version, commit):
             and manifest["workflowRun"] == os.environ["GITHUB_RUN_ID"]
             and manifest["commit"] == commit and manifest["version"] == version,
             "Release manifest differs from the prepared build")
-    require(manifest["source"] == {"name": archive, "sha256": hashes[archive]}
-            and manifest["sbom"] == {"name": "source.spdx.json", "sha256": hashes["source.spdx.json"]},
-            "Source or SBOM differs from the release manifest")
+    require(manifest["sbom"] == {"name": "source.spdx.json", "sha256": hashes["source.spdx.json"]},
+            "SBOM differs from the release manifest")
     require(manifest["windows"] == {**windows, "sha256": hashes[windows["name"]]},
             "Windows installer differs from the release manifest")
     require(manifest["nix"]["system"] == "x86_64-linux", "Unexpected Nix system")

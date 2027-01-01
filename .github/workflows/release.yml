@@ -270,7 +270,7 @@ jobs:
           upload-release-assets: false
       - name: Test Windows release safeguards offline
         run: python3 -B tests/release_windows.py
-      - name: Assemble source, packages and manifest
+      - name: Assemble packages and manifest
         id: bundle
         run: |
           python3 packaging/release.py assemble "$RUNNER_TEMP/release-inputs" \

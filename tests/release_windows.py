@@ -131,16 +131,11 @@ class WindowsRelease(unittest.TestCase):
             })
         sbom = self.source.parent / "source.spdx.json"
         release.write_json(sbom, {"spdxVersion": "SPDX-2.3"})
-        def archive(command, stdout, check):
-            self.assertTrue(check)
-            self.assertEqual(command[:3], ["git", "archive", "--format=tar.gz"])
-            self.assertEqual(command[-1], self.commit)
-            stdout.write(b"source archive")
-
-        with patch.object(release.subprocess, "run", side_effect=archive):
-            release.assemble(self.source, self.output, sbom)
+        release.assemble(self.source, self.output, sbom)
         manifest = json.loads((self.output / "release-manifest.json").read_text())
         self.assertEqual(manifest["windows"], self.metadata)
+        self.assertNotIn("source", manifest)
+        self.assertFalse((self.output / f'{self.settings["app"]}-{self.version}-source.tar.gz').exists())
         os.environ["RELEASE_SHA256"] = release.digest(self.output / "SHA256SUMS")
 
         def expected():

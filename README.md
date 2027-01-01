@@ -7,7 +7,7 @@
 > This project is still in early development. Bugs, incomplete features, and
 > breaking changes are likely before 1.0.
 
-[Releases and installation](docs/releases.md)
+[Releases and installation](docs/releases.md) · [NixOS](#install-on-nixos)
 
 A radial command menu for Linux (X11 and Wayland) and Windows, with a visual egui
 editor, keyboard and gamepad navigation, application conditions and themes.
@@ -218,6 +218,73 @@ preset = "round"
 Menus are matched in `menuOrder`; unlisted files follow in filename order. The daemon reloads TOML changes and retains its last valid configuration if a draft is invalid. `swirld --check` validates the standard library. Explicit standalone TOML configurations containing `schemaVersion`, `defaultMenu` and `[[menus]]` can be checked with `swirld --check PATH.toml`.
 
 See the [editor guide](docs/editor.md), [theme options](docs/themes.md), [TOML example settings](examples/config.example.toml), and [example menu](data/menus/main.toml).
+
+## Install on NixOS
+
+These steps assume an existing NixOS flake. While the repository is private,
+Nix needs GitHub read access to `Ovenling/Swirl` even when using Cachix.
+
+**Without Cachix**, go straight to the installation steps below. Nix uses
+your configured caches and builds any missing packages locally.
+
+**With Cachix**, [enable the Ovenling cache](#enable-cachix-on-nixos) first.
+Then follow the same steps. On x86-64 Linux, Nix can download a matching
+build. Keep the app’s pinned inputs to maximize cache hits.
+
+Add this input at the top level of your system’s `flake.nix`.
+
+```nix
+inputs.swirl.url = "github:Ovenling/Swirl/v0.1.1";
+```
+
+Bind the inputs in your existing `outputs` function with
+`outputs = inputs@{ nixpkgs, ... }: ...`. Add the following entries to
+your host’s `nixpkgs.lib.nixosSystem` module list, keeping your other modules.
+
+```nix
+modules = [
+  ./configuration.nix
+  ({ pkgs, ... }: {
+    environment.systemPackages = [
+      inputs.swirl.packages.${pkgs.stdenv.hostPlatform.system}.default
+    ];
+  })
+];
+```
+
+From the flake directory, replace `HOST` with the name under
+`nixosConfigurations` and apply the configuration.
+
+```sh
+sudo nixos-rebuild switch --flake .#HOST
+```
+
+Keep the updated `flake.lock`. Open **Swirl Settings** from the application menu.
+
+This installs the standalone package. If you want Nix to manage menus and
+startup, use the Swirl module instead. It changes the package’s autostart
+setting, so Nix may need to build that variant locally.
+
+### Enable Cachix on NixOS
+
+This optional step trusts Ovenling’s signing key system-wide. Do it once
+for all Ovenling apps. Add these settings inside `configuration.nix`,
+appending to existing lists if present. The cache is public and needs no token.
+
+```nix
+nix.settings.substituters = [ "https://ovenling.cachix.org" ];
+nix.settings.trusted-public-keys = [
+  "ovenling.cachix.org-1:vqCffyVwImYT90BabnmfjphNsqCeiFj7KHYtrf/by10="
+];
+```
+
+Before adding the app, rebuild with your host name and check that both
+the URL and the signing key appear in the output.
+
+```sh
+sudo nixos-rebuild switch --flake .#HOST
+grep -F ovenling.cachix.org /etc/nix/nix.conf
+```
 
 ## NixOS and Home Manager
 
