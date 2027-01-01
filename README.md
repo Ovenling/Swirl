@@ -12,6 +12,8 @@
 A radial command menu for Linux (X11 and Wayland) and Windows, with a visual egui
 editor, keyboard and gamepad navigation, application conditions and themes.
 
+![Swirl’s menu editor with a radial menu preview between the item list and action settings](docs/images/screenshot.webp)
+
 The tray icon opens the default menu while Swirl is running. Right-click for **Settings**, **About Swirl** or **Quit Swirl**. Linux requires a StatusNotifierItem host with menu support.
 
 ## Windows
