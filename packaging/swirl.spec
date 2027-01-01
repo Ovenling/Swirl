@@ -1,4 +1,6 @@
 %global debug_package %{nil}
+# Avoid generating full Rust debug data that would be stripped from the RPM.
+%global rustflags_debuginfo 0
 %global cargo_release_env CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 Name:           swirl
 Version:        %{upstream_version}
