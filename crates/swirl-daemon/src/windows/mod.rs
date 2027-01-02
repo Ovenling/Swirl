@@ -131,6 +131,7 @@ struct Active {
     pressed: bool,
     dirty: bool,
     generation: u64,
+    presented_generation: Option<u64>,
     session: Session<MenuSnapshot>,
 }
 
@@ -246,7 +247,12 @@ impl Daemon {
                     text: format!("awaiting click {}", a.id),
                 };
             }
-            self.finish(release);
+            let decision = if release {
+                a.release_target()
+            } else {
+                Decision::Cancel
+            };
+            self.apply(decision);
         } else if id.is_some() {
             return error("stale", "No matching invocation");
         }
@@ -367,7 +373,7 @@ impl Daemon {
             library,
             menu,
             nav,
-            pointer: None,
+            pointer: Some(pointer.local),
             started: Instant::now(),
             hold_key: hold_key.filter(|_| !dragging),
             wheel,
@@ -376,6 +382,7 @@ impl Daemon {
             pressed: false,
             dirty: true,
             generation: 0,
+            presented_generation: None,
             session,
         })
     }
@@ -410,6 +417,7 @@ impl Daemon {
                 a.pointer,
             )?;
             a.dirty = false;
+            a.presented_generation = Some(a.generation);
             if a.drag.is_some() && a.session.phase() == swirl_core::session::SessionPhase::Opening {
                 a.session.handle(SessionEvent::FirstFramePresented {
                     invocation_id: a.id,
@@ -420,11 +428,22 @@ impl Daemon {
     }
 
     fn finish(&mut self, execute: bool) {
+        self.finish_target(execute, false);
+    }
+
+    fn finish_target(&mut self, execute: bool, center: bool) {
         let Some(mut a) = self.active.take() else {
             return;
         };
         let id = a.id;
-        let selected = a.nav.selected_item(&a.menu.menu);
+        let selected = if center {
+            a.menu
+                .menu
+                .center_at(a.nav.path())
+                .filter(|_| a.presented_generation == Some(a.generation))
+        } else {
+            a.nav.selected_item(&a.menu.menu)
+        };
         let selection = selected
             .filter(|item| item.is_leaf())
             .map_or(Selection::Neutral, |item| Selection::Leaf {
@@ -484,6 +503,7 @@ impl Daemon {
             Decision::Continue => {}
             Decision::Cancel => self.finish(false),
             Decision::Choose => self.finish(true),
+            Decision::Center => self.finish_target(true, true),
         }
     }
 

@@ -302,6 +302,21 @@ let
       };
     };
   };
+  centerOption = lib.mkOption {
+    type = lib.types.nullOr (lib.types.submodule {
+      options = {
+        id = lib.mkOption { type = lib.types.str; };
+        label = lib.mkOption { type = lib.types.str; };
+        icon = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+        };
+        action = lib.mkOption { type = actionType; };
+      };
+    });
+    default = null;
+    description = "Optional center action confirmed by click or release.";
+  };
   itemType = lib.types.submodule {
     options = {
       id = lib.mkOption {
@@ -332,6 +347,7 @@ let
         default = null;
         description = "Leaf action performed after this item is selected and the overlay is hidden; mutually exclusive with children.";
       };
+      center = centerOption;
       children = lib.mkOption {
         type = lib.types.nullOr (lib.types.nonEmptyListOf itemType);
         default = null;
@@ -408,6 +424,7 @@ let
         type = lib.types.str;
         description = "Human-readable menu label.";
       };
+      center = centerOption;
       items = lib.mkOption {
         type = lib.types.nonEmptyListOf itemType;
         description = "Clockwise items, with index zero centered to the right.";
@@ -473,10 +490,13 @@ let
       hasAction = item.action != null;
       hasChildren = item.children != null;
     in
-    hasAction != hasChildren && (item.children == null || lib.all validItemShape item.children);
+    hasAction != hasChildren
+    && (item.center == null || hasChildren)
+    && (item.children == null || lib.all validItemShape item.children);
   validItemActions =
     item:
-    (item.action == null || validActionShape item.action)
+    (item.center == null || validActionShape item.center.action)
+    && (item.action == null || validActionShape item.action)
     && (item.children == null || lib.all validItemActions item.children);
   validConditions =
     c:
@@ -708,7 +728,12 @@ in
     }
     {
       assertion =
-        cfg.settings == null || lib.all (menu: lib.all validItemActions menu.items) cfg.settings.menus;
+        cfg.settings == null
+        || lib.all (
+          menu:
+          (menu.center == null || validActionShape menu.center.action)
+          && lib.all validItemActions menu.items
+        ) cfg.settings.menus;
       message = "Every services.swirl action must have exactly the fields required by its type, including valid keyboard macro step shapes.";
     }
   ];

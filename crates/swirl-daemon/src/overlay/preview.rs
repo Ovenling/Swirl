@@ -27,6 +27,7 @@ pub struct PreviewRenderer {
 #[derive(PartialEq)]
 struct LabelKey {
     items: Vec<(String, String)>,
+    center: Option<(String, String)>,
     label: String,
     placement: crate::theme::Labels,
     width: u32,
@@ -184,6 +185,10 @@ impl PreviewRenderer {
         let geometry = Self::geometry(menu, path, selected)?;
         let ring = menu_ring(menu, path).ok_or("Select a valid menu or folder")?;
         let key = LabelKey {
+            center: menu
+                .menu
+                .center_at(path)
+                .map(|item| (item.id().into(), item.label().into())),
             items: ring
                 .items
                 .iter()

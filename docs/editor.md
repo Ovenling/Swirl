@@ -65,6 +65,35 @@ renderer. It does not rasterize and upload a bitmap for each edit. Initial icon
 loading reserves space for artwork and shows each icon once its catalog is ready.
 An idle window does not continuously render.
 
+## Center actions
+
+Click the middle of the preview or select **Assign center action…** above
+the item list. Choose **Assign center action**, then edit the name, icon and
+action. Each folder has its own center. Double-click the folder in the preview
+or choose **Edit center action…** in its properties. **Clear center** restores
+the usual Cancel or Back behavior.
+
+Click the center or release over it to run the action. Shortcut release
+follows the menu's activation mode and sticky-tap settings. Hovering never
+runs a center action, even when the menu opens under the pointer.
+Use the parent arrow or right-click to go back. Escape cancels the menu.
+
+In a menu TOML file, add a center alongside the existing items. Use
+`[items.center]` on a top-level folder, or `[items.children.center]` on
+a folder one level deeper. Centers require a unique ID, a label and a leaf
+action. They take no angle, menu shortcut or radial slot.
+
+```toml
+[center]
+id = "copy-selection"
+label = "Copy"
+icon = "lucide:copy"
+action = { type = "hotkey", keys = "Ctrl+c" }
+```
+
+For a managed menu, an override replaces the whole center. Set
+`center = false` at the top level of its writable override to clear it.
+
 ## Saving and recovery
 
 The editor footer has **Undo** and **Redo** on the left, with **Discard** and **Save** on the right. **Discard** restores menus, settings, and shortcuts to the last saved or loaded state without writing files. For a new library it restores the starter menu. Ctrl+S saves the library to its standard directory. Ctrl+N creates another menu. Ctrl+Z and Ctrl+Shift+Z/Ctrl+Y undo and redo edits. Right-click a menu to duplicate it with fresh IDs, or delete it; at least one menu remains. The changes are persisted on Save.

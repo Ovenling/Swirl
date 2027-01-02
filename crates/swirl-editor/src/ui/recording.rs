@@ -552,6 +552,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });

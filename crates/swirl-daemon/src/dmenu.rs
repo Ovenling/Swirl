@@ -62,6 +62,7 @@ struct Item {
 impl Item {
     fn into_raw(self) -> RawItem {
         RawItem {
+            center: None,
             id: self.id,
             label: self.label,
             icon: self.icon,
@@ -92,6 +93,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<ValidatedConfig, String> {
         theme: config::RawTheme::default(),
         interaction: config::RawInteraction::default(),
         menus: vec![RawMenu {
+            center: None,
             when: None,
             file_selection: None,
             id: root_id,

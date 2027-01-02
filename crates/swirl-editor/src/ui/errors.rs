@@ -16,7 +16,21 @@ pub(super) fn breadcrumb(selection: &Selection, raw: &RawConfig) -> String {
             items = children;
         }
     }
+    if selection.center {
+        parts.push("Center".into());
+    }
     parts.join(" › ")
+}
+fn matches_center(
+    center: Option<&RawItem>,
+    id: Option<&str>,
+    location: Option<&String>,
+    menu_id: &str,
+) -> bool {
+    center.is_some_and(|item| {
+        id == Some(&item.id)
+            || location.is_some_and(|loc| *loc == format!("item {:?} in menu {menu_id:?}", item.id))
+    })
 }
 fn find(
     items: &[RawItem],
@@ -27,6 +41,10 @@ fn find(
 ) -> Option<Selection> {
     for (index, item) in items.iter().enumerate() {
         selection.items.push(index);
+        if matches_center(item.center.as_deref(), id, location, menu_id) {
+            selection.center = true;
+            return Some(selection.clone());
+        }
         if id == Some(item.id.as_str())
             || location.is_some_and(|loc| *loc == format!("item {:?} in menu {menu_id:?}", item.id))
         {
@@ -42,57 +60,80 @@ fn find(
     None
 }
 
+fn menu_target(raw: &RawConfig, menu: usize, error: &V) -> Option<Selection> {
+    let owner = &raw.menus[menu];
+    let mut selection = Selection {
+        menu,
+        ..Selection::default()
+    };
+    let id = match error {
+        V::InvalidIcon { id, path, .. }
+        | V::InvalidExec { id, path, .. }
+        | V::InvalidDesktopEntry { id, path, .. }
+        | V::InvalidOpen { id, path, .. }
+            if path.indices().is_empty() =>
+        {
+            id
+        }
+        V::DuplicateAngle { duplicate_id, .. } => duplicate_id,
+        V::BlankId { path }
+        | V::TooManyChildren { path, .. }
+        | V::InvalidIcon { path, .. }
+        | V::InvalidExec { path, .. }
+        | V::InvalidDesktopEntry { path, .. }
+        | V::InvalidOpen { path, .. }
+        | V::MaximumDepthExceeded { path, .. }
+        | V::DuplicateId {
+            duplicate_path: path,
+            ..
+        } => {
+            selection.items = path.indices().to_vec();
+            return Some(selection);
+        }
+        _ => return Some(selection),
+    };
+    if matches_center(owner.center.as_deref(), Some(id), None, &owner.id) {
+        selection.center = true;
+        return Some(selection);
+    }
+    find(&owner.items, &mut selection, Some(id), None, &owner.id)
+}
+
 pub(super) fn target(error: &ConfigError, raw: &RawConfig) -> Option<Selection> {
-    let mut menu_filter = None;
     let id = match error {
         ConfigError::ItemAction {
-            menu_id, item_path, ..
+            menu_id,
+            item_path,
+            item_id,
+            ..
         } => {
-            return Some(Selection {
+            let mut selection = Selection {
+                center: true,
                 menu: raw.menus.iter().position(|menu| &menu.id == menu_id)?,
                 items: item_path.clone(),
-            });
+            };
+            selection.center = selection
+                .item(raw)
+                .is_some_and(|center| &center.id == item_id);
+            return Some(selection);
         }
         ConfigError::InvalidShortcut { item_id, .. }
         | ConfigError::DuplicateShortcut { item_id, .. }
         | ConfigError::InvalidAngle { item_id }
         | ConfigError::ActionChildrenConflict { item_id }
+        | ConfigError::InvalidCenter { item_id }
         | ConfigError::InvalidFileMenuAction { item_id, .. }
         | ConfigError::MissingActionOrChildren { item_id } => Some(item_id.as_str()),
         ConfigError::InvalidFileSelection { menu_id } => {
             return Some(Selection {
+                center: false,
                 menu: raw.menus.iter().position(|menu| &menu.id == menu_id)?,
                 items: vec![],
             });
         }
         ConfigError::InvalidMenu { menu_id, source } => {
             let menu = raw.menus.iter().position(|m| &m.id == menu_id)?;
-            menu_filter = Some(menu);
-            let path = match source {
-                V::BlankId { path }
-                | V::TooManyChildren { path, .. }
-                | V::InvalidIcon { path, .. }
-                | V::InvalidExec { path, .. }
-                | V::InvalidDesktopEntry { path, .. }
-                | V::InvalidOpen { path, .. }
-                | V::MaximumDepthExceeded { path, .. } => Some(path),
-                V::DuplicateId { duplicate_path, .. } => Some(duplicate_path),
-                _ => None,
-            };
-            if let Some(path) = path {
-                return Some(Selection {
-                    menu,
-                    items: path.indices().to_vec(),
-                });
-            }
-            if let V::DuplicateAngle { duplicate_id, .. } = source {
-                Some(duplicate_id.as_str())
-            } else {
-                return Some(Selection {
-                    menu,
-                    items: vec![],
-                });
-            }
+            return menu_target(raw, menu, source);
         }
         _ => None,
     };
@@ -109,11 +150,16 @@ pub(super) fn target(error: &ConfigError, raw: &RawConfig) -> Option<Selection> 
         _ => None,
     };
     for (menu, raw_menu) in raw.menus.iter().enumerate() {
-        if menu_filter.is_some_and(|filter| filter != menu) {
-            continue;
+        if matches_center(raw_menu.center.as_deref(), id, location, &raw_menu.id) {
+            return Some(Selection {
+                center: true,
+                menu,
+                items: vec![],
+            });
         }
         if location.is_some_and(|location| *location == format!("menu {:?}", raw_menu.id)) {
             return Some(Selection {
+                center: false,
                 menu,
                 items: vec![],
             });
@@ -121,6 +167,7 @@ pub(super) fn target(error: &ConfigError, raw: &RawConfig) -> Option<Selection> 
         if let Some(found) = find(
             &raw_menu.items,
             &mut Selection {
+                center: false,
                 menu,
                 items: vec![],
             },

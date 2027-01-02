@@ -69,6 +69,14 @@ fn prepare_menu_labels(
     prepare_menu_labels_with_selection(renderer, menu, path, scale, &FileLabels::None)
 }
 
+fn file_action_caption(item: &MenuItem, selection: &str) -> String {
+    let label = item.label().trim_end_matches(['…', '.']).trim_end();
+    crate::file_menus::file_label(
+        if label.is_empty() { item.label() } else { label },
+        &format!(" {selection}"),
+    )
+}
+
 fn prepare_menu_labels_with_selection(
     renderer: &mut LabelRenderer,
     menu: &Arc<MenuSnapshot>,
@@ -114,8 +122,13 @@ fn prepare_menu_labels_with_selection(
             font_size
         },
     )?;
+    let center = menu.menu.center_at(path);
+    let caption = center.map(|item| match file_labels {
+        FileLabels::Action(selection) => file_action_caption(item, selection),
+        _ => item.label().to_owned(),
+    });
     let ring_label = renderer.prepare_center_labels(
-        &[ring.label],
+        &[caption.as_deref().unwrap_or(ring.label)],
         scale,
         menu.theme.label_width,
         menu.theme.label_size,
@@ -137,15 +150,7 @@ fn prepare_menu_labels_with_selection(
             .iter()
             .map(|item| {
                 if item.is_leaf() {
-                    let label = item.label().trim_end_matches(['…', '.']).trim_end();
-                    crate::file_menus::file_label(
-                        if label.is_empty() {
-                            item.label()
-                        } else {
-                            label
-                        },
-                        &format!(" {selection}"),
-                    )
+                    file_action_caption(item, selection)
                 } else {
                     item.label().to_owned()
                 }

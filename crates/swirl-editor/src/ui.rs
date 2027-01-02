@@ -104,6 +104,7 @@ fn tab(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> egui::Resp
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Selection {
+    center: bool,
     menu: usize,
     items: Vec<usize>,
 }
@@ -115,17 +116,28 @@ impl Selection {
                 .field(if depth == 0 { "items" } else { "children" })
                 .index(*index);
         }
-        path
+        if self.center {
+            path.field("center")
+        } else {
+            path
+        }
     }
     fn item<'a>(
         &self,
         raw: &'a swirl_daemon::config::RawConfig,
     ) -> Option<&'a swirl_daemon::config::RawItem> {
+        if self.center && self.items.is_empty() {
+            return raw.menus.get(self.menu)?.center.as_deref();
+        }
         let mut items = &raw.menus.get(self.menu)?.items;
         for (depth, index) in self.items.iter().enumerate() {
             let item = items.get(*index)?;
             if depth + 1 == self.items.len() {
-                return Some(item);
+                return if self.center {
+                    item.center.as_deref()
+                } else {
+                    Some(item)
+                };
             }
             items = item.children.as_ref()?;
         }
@@ -443,11 +455,14 @@ impl EditorApp {
             self.item_tab = ItemTab::Action;
         }
         self.preview.ring = selection.clone();
-        self.preview.ring.items.pop();
+        self.preview.ring.center = false;
+        if !selection.center {
+            self.preview.ring.items.pop();
+        }
         self.recording_shortcut = None;
         self.action_recording = None;
         self.selection = selection;
-        self.inspector = if self.selection.items.is_empty() {
+        self.inspector = if !self.selection.center && self.selection.items.is_empty() {
             Inspector::Menu
         } else {
             Inspector::Item
@@ -795,6 +810,26 @@ impl EditorApp {
         self.error_footer(ctx);
     }
 
+    fn repair_selection(&mut self) {
+        self.selection.menu = self
+            .selection
+            .menu
+            .min(self.document.config.raw.menus.len().saturating_sub(1));
+        let mut owner = self.selection.clone();
+        owner.center = false;
+        while !owner.items.is_empty() && owner.item(&self.document.config.raw).is_none() {
+            owner.items.pop();
+        }
+        if owner.items != self.selection.items
+            || (self.selection.center
+                && owner
+                    .item(&self.document.config.raw)
+                    .is_some_and(|i| i.children.is_none()))
+        {
+            self.choose(owner);
+        }
+    }
+
     fn apply_queued_edits(&mut self, ctx: &egui::Context) {
         if !self.edits.is_empty() {
             let edits = std::mem::take(&mut self.edits);
@@ -856,15 +891,7 @@ impl EditorApp {
         self.system_icon_picker(ctx);
         self.shortcuts(ctx);
         self.record_inline_shortcut(ctx);
-        self.selection.menu = self
-            .selection
-            .menu
-            .min(self.document.config.raw.menus.len().saturating_sub(1));
-        while !self.selection.items.is_empty()
-            && self.selection.item(&self.document.config.raw).is_none()
-        {
-            self.selection.items.pop();
-        }
+        self.repair_selection();
         let prepared = self
             .preview
             .prepare(self.document.revision, &self.document.config);
@@ -965,6 +992,7 @@ mod tests {
         for page in ["validation", "save-error", "conflict"] {
             visual_matrix(page, |app| {
                 app.choose(Selection {
+                    center: false,
                     menu: 0,
                     items: vec![0],
                 });
@@ -1004,6 +1032,7 @@ mod tests {
         visual_matrix("editor", |app| {
             app.status = "Opened TOML configuration".into();
             app.choose(Selection {
+                center: false,
                 menu: 0,
                 items: vec![0],
             });
@@ -1141,6 +1170,7 @@ mod tests {
         let mut app = EditorApp::create(&ctx, None);
         app.icon_picker.open(
             Selection {
+                center: false,
                 menu: 0,
                 items: vec![0],
             },
@@ -1206,6 +1236,7 @@ mod tests {
         let mut app = EditorApp::create(&ctx, Some(path));
         app.library = Some(library);
         app.choose(Selection {
+            center: false,
             menu: 1,
             items: Vec::new(),
         });
@@ -1678,6 +1709,36 @@ mod tests {
     }
 
     #[test]
+    fn center_inspector_creates_and_clears_root_and_folder_assignments() {
+        let ctx = egui::Context::default();
+        let mut app = EditorApp::create(&ctx, None);
+        app.document = Document::new_menu();
+        let mut folder = crate::document::new_item("folder".into(), true);
+        folder.children = Some(vec![crate::document::new_item("child".into(), false)]);
+        app.document.config.raw.menus[0].items = vec![folder];
+        draw(&mut app, &ctx, vec![]);
+        click_text(&mut app, &ctx, "Assign center action…");
+        click_text(&mut app, &ctx, "Assign center action");
+        assert!(app.document.config.raw.menus[0].center.is_some());
+        app.choose(Selection {
+            menu: 0,
+            items: vec![0],
+            center: false,
+        });
+        click_text(&mut app, &ctx, "Edit center action…");
+        click_text(&mut app, &ctx, "Assign center action");
+        assert_eq!(app.preview.ring.items, [0]);
+        let loaded = Document::from_source(&app.document.source().unwrap()).unwrap();
+        assert!(loaded.config.raw.menus[0].items[0].center.is_some());
+        loaded.config.validate().unwrap();
+        click_text(&mut app, &ctx, "Clear center");
+        assert!(app.document.config.raw.menus[0].items[0].center.is_none());
+        assert!(app.document.config.raw.menus[0].center.is_some());
+        app.document.undo().unwrap();
+        assert!(app.document.config.raw.menus[0].items[0].center.is_some());
+    }
+
+    #[test]
     fn sidebar_rows_reach_the_edge_and_folder_toggle_stays_independent() {
         let ctx = egui::Context::default();
         let mut app = EditorApp::create(&ctx, None);
@@ -1712,6 +1773,7 @@ mod tests {
         let mut app = EditorApp::create(&ctx, None);
         app.document = Document::new_menu();
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });
@@ -1923,6 +1985,7 @@ mod tests {
         app.document.config.raw.menus[1].label = "Second".into();
         app.global_keys = None;
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![1],
         });
@@ -2058,6 +2121,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         let selection = Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         };
@@ -2084,6 +2148,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });
@@ -2133,6 +2198,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         let selection = Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         };
@@ -2306,6 +2372,7 @@ mod tests {
         document.config.raw.menus[0].items[0].angle = Some(160.0);
         document.config.raw.menus[0].items[1].angle = Some(159.0);
         let selection = Selection {
+            center: false,
             menu: 0,
             items: vec![1],
         };
@@ -2332,6 +2399,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });
@@ -2381,6 +2449,7 @@ mod tests {
         std::fs::write(&path, crate::document::NEW_CONFIG).unwrap();
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });
@@ -2515,6 +2584,7 @@ mod tests {
         let mut app = EditorApp::create(&ctx, Some(path.clone()));
         let source = app.document.source().unwrap();
         app.choose(Selection {
+            center: false,
             menu: 0,
             items: vec![0],
         });

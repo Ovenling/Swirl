@@ -1008,7 +1008,23 @@ impl Daemon {
                 text: format!("awaiting click {invocation_id}"),
             };
         }
+        if let Some(active) = &self.active
+            && active.navigation.selected_index().is_none()
+            && let Some(response) = self.confirm_center(invocation_id, active.pointer_position)
+        {
+            return response;
+        }
         self.confirm_selection(Some(invocation_id))
+    }
+
+    // Only explicit releases can commit a center. Never arm it on motion.
+    fn confirm_center(&mut self, id: InvocationId, position: Point) -> Option<Response> {
+        if self.awaiting_ordinary_pointer(id)
+            || !arm_center_for_release(&mut self.session, self.active.as_ref()?, id, position)
+        {
+            return None;
+        }
+        Some(self.release_armed(id))
     }
 
     fn confirm_selection(&mut self, requested: Option<InvocationId>) -> Response {
@@ -1017,13 +1033,6 @@ impl Daemon {
         };
         if self.awaiting_ordinary_pointer(invocation_id) {
             return response_error("pointer_pending", "the menu has not received pointer focus");
-        }
-        if let Some(active) = self
-            .active
-            .as_mut()
-            .filter(|active| active.invocation_id == invocation_id)
-        {
-            active.portal_release_state = PortalReleaseState::Released;
         }
         if self
             .active
@@ -1038,6 +1047,17 @@ impl Daemon {
         }
         if let Some(active) = &self.active {
             arm_selected_leaf_for_release(&mut self.session, active);
+        }
+        self.release_armed(invocation_id)
+    }
+
+    fn release_armed(&mut self, invocation_id: InvocationId) -> Response {
+        if let Some(active) = self
+            .active
+            .as_mut()
+            .filter(|active| active.invocation_id == invocation_id)
+        {
+            active.portal_release_state = PortalReleaseState::Released;
         }
         self.mark_hide_requested(invocation_id);
         let effects = self
@@ -1973,7 +1993,9 @@ impl Daemon {
                     return;
                 }
                 if self.active.as_ref().is_some_and(|active| {
-                    active.invocation_id == invocation_id && !active.navigation.path().is_empty()
+                    active.invocation_id == invocation_id
+                        && (!active.navigation.path().is_empty()
+                            || active.file.as_ref().is_some_and(FileInvocation::has_parent))
                 }) {
                     // Use the same presentation gate and selection reset as
                     // Backspace. A stale or unpresented ring cannot navigate.
@@ -2003,12 +2025,14 @@ impl Daemon {
 
     fn primary_release(&mut self, invocation_id: InvocationId, position: Point) {
         eprintln!("event=primary_button invocation_id={invocation_id}");
+        if self.confirm_center(invocation_id, position).is_some() {
+            return;
+        }
         if self.primary_click_is_in_center(invocation_id, position) {
-            if self
-                .active
-                .as_ref()
-                .is_some_and(|active| !active.navigation.path().is_empty())
-            {
+            if self.active.as_ref().is_some_and(|active| {
+                !active.navigation.path().is_empty()
+                    || active.file.as_ref().is_some_and(FileInvocation::has_parent)
+            }) {
                 self.keyboard_back(invocation_id);
                 return;
             }
@@ -2790,7 +2814,7 @@ impl Daemon {
                 && !active.behavior.release_to_activate
                 && active.navigation.hover_selected()
         }) {
-            let _ = self.release(Some(invocation_id));
+            let _ = self.confirm_selection(Some(invocation_id));
         }
         outcome
     }
@@ -2890,18 +2914,50 @@ fn update_navigation_for_pointer(
         })
 }
 
+fn release_ready(session: &Session<InvocationSnapshot>, active: &ActiveInvocation) -> bool {
+    session.phase() == SessionPhase::Tracking
+        && session.invocation_id() == Some(active.invocation_id)
+        && !session.pointer_focus_lost()
+        && active.ring_ready
+        && !active.is_preparing()
+}
+
+fn arm_center_for_release(
+    session: &mut Session<InvocationSnapshot>,
+    active: &ActiveInvocation,
+    invocation_id: InvocationId,
+    position: Point,
+) -> bool {
+    if active.invocation_id != invocation_id
+        || !release_ready(session, active)
+        || active.awaiting_drag_files()
+    {
+        return false;
+    }
+    let Some(item) = session
+        .config_snapshot()
+        .and_then(|snapshot| snapshot.menu.center_hit(&active.navigation, position))
+    else {
+        return false;
+    };
+    let selection = Selection::Leaf {
+        item_id: item.id().to_owned(),
+    };
+    let effects = session.handle(SessionEvent::SelectionChanged {
+        invocation_id,
+        selection,
+    });
+    debug_assert!(effects.is_empty());
+    true
+}
+
 // Shortcut/control release accepts the visibly grabbed leaf. Mouse release
 // reaches this path only after its separate full-radius click gate succeeds.
 fn arm_selected_leaf_for_release(
     session: &mut Session<InvocationSnapshot>,
     active: &ActiveInvocation,
 ) {
-    if session.phase() != SessionPhase::Tracking
-        || session.invocation_id() != Some(active.invocation_id)
-        || session.pointer_focus_lost()
-        || !active.ring_ready
-        || active.is_preparing()
-    {
+    if !release_ready(session, active) {
         return;
     }
     let Some(snapshot) = session.config_snapshot() else {
@@ -4403,6 +4459,88 @@ action = {{ type = "open", target = "{open_target}" }}
             update_navigation_for_pointer(&mut active, &snapshot, point).unwrap();
             assert_eq!(!active.navigation.path().is_empty(), fraction >= 1.25);
         }
+    }
+
+    #[test]
+    fn assigned_center_stays_neutral_through_dwell_and_retreat() {
+        let config = runtime_config(Arc::new(
+            ValidatedConfig::parse(
+                r#"
+schemaVersion=1
+defaultMenu="main"
+[[menus]]
+id="main"
+label="Main"
+center={id="quick",label="Quick",action={type="exec",argv=["true"]}}
+[[menus.items]]
+id="east"
+label="East"
+action={type="exec",argv=["true"]}
+"#,
+            )
+            .unwrap(),
+        ));
+        let snapshot = config.snapshot("main").unwrap();
+        let mut active = active_invocation(ActivationSource::Control);
+        let origin = Point::new(0.0, 0.0);
+        active.navigation = Navigation::new(origin);
+        active.navigation.set_modes(false, true);
+        for point in [origin, Point::new(170.0, 0.0), origin, origin] {
+            let (_, selection) =
+                update_navigation_for_pointer(&mut active, &snapshot, point).unwrap();
+            if point == origin {
+                assert_eq!(selection, Selection::Neutral);
+                assert!(!active.navigation.hover_selected());
+                assert!(active.navigation.selected_index().is_none());
+                assert_eq!(
+                    snapshot
+                        .menu
+                        .center_hit(&active.navigation, point)
+                        .unwrap()
+                        .id(),
+                    "quick"
+                );
+                active.activation_started_at =
+                    Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+            }
+        }
+
+        let invocation_id = active.invocation_id;
+        let mut session = start_tracking_session(&snapshot, invocation_id);
+        active.ring_ready = false;
+        assert!(!arm_center_for_release(
+            &mut session,
+            &active,
+            invocation_id,
+            origin
+        ));
+        active.ring_ready = true;
+        assert!(!arm_center_for_release(
+            &mut session,
+            &active,
+            invocation_id + 1,
+            origin
+        ));
+        assert!(!arm_center_for_release(
+            &mut session,
+            &active,
+            invocation_id,
+            Point::new(150.0, 0.0)
+        ));
+        // A coalesced release at the center takes precedence over an old outer selection.
+        active.navigation.select_index(snapshot.menu(), 0).unwrap();
+        assert!(arm_center_for_release(
+            &mut session,
+            &active,
+            invocation_id,
+            origin
+        ));
+        let effects = session.handle(SessionEvent::Released { invocation_id });
+        assert!(matches!(effects.as_slice(), [SessionEffect::Hide { .. }]));
+        let effects = session.handle(SessionEvent::OverlayHidden { invocation_id });
+        assert!(
+            matches!(effects.as_slice(),[SessionEffect::Execute{leaf_id,..}] if leaf_id=="quick")
+        );
     }
 
     #[test]

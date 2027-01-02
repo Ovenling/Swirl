@@ -56,6 +56,8 @@ pub struct Menu {
     pub id: String,
     /// Top-level items in clockwise order.
     pub items: Vec<MenuItem>,
+    /// Optional center leaves keyed by the owning menu or folder ID.
+    pub centers: std::collections::BTreeMap<String, MenuItem>,
     /// Angular layout applied consistently to every ring in the tree.
     pub layout: crate::layout::ItemLayout,
 }
@@ -66,6 +68,7 @@ impl Menu {
         Self {
             id: id.into(),
             items,
+            centers: std::collections::BTreeMap::new(),
             layout: crate::layout::ItemLayout::default(),
         }
     }
@@ -114,6 +117,16 @@ impl Menu {
         debug_assert!(previous.is_none());
 
         let mut indices = Vec::new();
+        for center in self.centers.values() {
+            validate_item(
+                center,
+                &mut indices,
+                1,
+                maximum_depth,
+                self.layout,
+                &mut seen,
+            )?;
+        }
         for (index, item) in self.items.iter().enumerate() {
             indices.push(index);
             validate_item(item, &mut indices, 1, maximum_depth, self.layout, &mut seen)?;
@@ -130,7 +143,16 @@ impl Menu {
     /// order.
     #[must_use]
     pub fn item_by_id(&self, id: &str) -> Option<&MenuItem> {
-        self.items.iter().find_map(|item| find_item(item, id))
+        self.items
+            .iter()
+            .find_map(|item| find_item(item, id))
+            .or_else(|| self.centers.values().find(|item| item.id() == id))
+    }
+
+    /// Center of the current ring, independent of angular selection.
+    #[must_use]
+    pub fn center_at(&self, path: &[String]) -> Option<&MenuItem> {
+        self.centers.get(path.last().unwrap_or(&self.id))
     }
 
     /// Returns the ordered items in the ring reached through `branch_path`.

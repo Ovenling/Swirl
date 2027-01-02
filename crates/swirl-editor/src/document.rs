@@ -312,6 +312,9 @@ impl Document {
         let mut ids = vec![];
         for menu in &self.config.raw.menus {
             ids.push(menu.id.as_str());
+            if let Some(c) = &menu.center {
+                ids.push(&c.id);
+            }
             collect_ids(&menu.items, &mut ids);
         }
         (1..=ids.len() + 1)
@@ -322,6 +325,9 @@ impl Document {
     #[must_use]
     pub fn duplicate_ids(&self, item: &RawItem) -> BTreeMap<String, String> {
         let mut ids = vec![item.id.as_str()];
+        if let Some(c) = &item.center {
+            ids.push(&c.id);
+        }
         if let Some(children) = &item.children {
             collect_ids(children, &mut ids);
         }
@@ -334,6 +340,9 @@ impl Document {
 fn collect_ids<'a>(items: &'a [RawItem], ids: &mut Vec<&'a str>) {
     for item in items {
         ids.push(&item.id);
+        if let Some(c) = &item.center {
+            ids.push(&c.id);
+        }
         if let Some(children) = &item.children {
             collect_ids(children, ids);
         }
@@ -347,6 +356,7 @@ pub(crate) fn default_program() -> &'static str {
 #[must_use]
 pub fn new_item(id: String, folder: bool) -> RawItem {
     RawItem {
+        center: None,
         id,
         label: if folder { "New folder" } else { "New action" }.into(),
         icon: Some(
@@ -373,6 +383,7 @@ pub fn new_item(id: String, folder: bool) -> RawItem {
 #[must_use]
 pub fn new_menu(id: String, item_id: String) -> RawMenu {
     RawMenu {
+        center: None,
         id,
         label: "New menu".into(),
         behavior: swirl_daemon::config::MenuBehavior::default(),

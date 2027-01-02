@@ -4,9 +4,9 @@ Start dragging files, then tap a shortcut bound to `swirl show`. The same
 shortcut opens your default regular menu when you use it without a drag.
 Keep the drag button held as you steer. Move into a chooser sector to open
 its wheel, then release over an action to run it. The center shows the action
-and its file count before you release. Release in the neutral center to
-cancel. Swirl accepts the drop as a copy operation so the file manager keeps
-the originals in place.
+and its file count before you release. Drop on an assigned center to run
+its command. An unassigned center still cancels the drop. Swirl accepts the
+drop as a copy operation so the file manager keeps the originals in place.
 
 For a file drag, Swirl waits invisibly for up to 16 ms. It opens the matching
 wheel as soon as the file list arrives. If no matching files arrive in time,
@@ -122,7 +122,8 @@ type = "exec"
 argv = ["dough-factory", "/absolute/path/to/prepare-menu-photos.doughfactory"]
 ```
 
-File-menu leaves use `exec` actions. Swirl appends the selected absolute
+File-menu leaves, including [center actions](editor.md#center-actions) on
+the menu and its folders, use `exec` actions. Swirl appends the selected absolute
 paths as separate process arguments after the configured `argv`. The
 invoked application or script handles processing and output locations.
 Swirl launches it after the drop or keyboard confirmation.

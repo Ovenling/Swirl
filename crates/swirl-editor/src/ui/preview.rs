@@ -43,6 +43,9 @@ impl IconKey {
         for id in config.menu_ids() {
             if let Some(menu) = config.menu(id) {
                 collect(&menu.menu.items, &mut items);
+                for c in menu.menu.centers.values() {
+                    collect(std::slice::from_ref(c), &mut items);
+                }
             }
         }
         Self { epoch, items }
@@ -352,6 +355,7 @@ impl EditorApp {
         };
         if self.preview.ring.menu != self.selection.menu {
             self.preview.ring = Selection {
+                center: false,
                 menu: self.selection.menu,
                 items: vec![],
             };
@@ -416,6 +420,7 @@ impl EditorApp {
             ui.horizontal_wrapped(|ui| {
                 if ui.link(&menu_label).clicked() {
                     self.choose(Selection {
+                        center: false,
                         menu: self.selection.menu,
                         items: vec![],
                     });
@@ -424,6 +429,7 @@ impl EditorApp {
                     ui.label("/");
                     if ui.link(label).clicked() {
                         self.choose(Selection {
+                            center: false,
                             menu: self.selection.menu,
                             items: trail[..=index].to_vec(),
                         });
@@ -483,6 +489,7 @@ impl EditorApp {
                         let mut items = trail.clone();
                         items.push(index);
                         Drag::Item(Selection {
+                            center: false,
                             menu: self.selection.menu,
                             items,
                         })
@@ -518,10 +525,18 @@ impl EditorApp {
                 self.preview.drag = None;
             }
             if !settings && (response.clicked() || response.double_clicked()) {
-                if let Some(index) = response.interact_pointer_pos().and_then(nearest) {
+                if response.interact_pointer_pos().is_some_and(|p| {
+                    (transform.inverse() * p).distance(Pos2::new(size / 2.0, size / 2.0))
+                        < menu.center_radius().max(18.0)
+                }) {
+                    let mut center = self.preview.ring.clone();
+                    center.center = true;
+                    self.choose(center);
+                } else if let Some(index) = response.interact_pointer_pos().and_then(nearest) {
                     let mut items = trail.clone();
                     items.push(index);
                     self.choose(Selection {
+                        center: false,
                         menu: self.selection.menu,
                         items,
                     });
@@ -541,6 +556,7 @@ impl EditorApp {
                     let mut parent = trail.clone();
                     parent.pop();
                     self.choose(Selection {
+                        center: false,
                         menu: self.selection.menu,
                         items: parent,
                     });
@@ -612,6 +628,7 @@ impl EditorApp {
         if !settings && response.secondary_clicked() && !trail.is_empty() {
             trail.pop();
             self.choose(Selection {
+                center: false,
                 menu: self.selection.menu,
                 items: trail,
             });

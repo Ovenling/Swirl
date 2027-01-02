@@ -53,6 +53,9 @@ pub(super) struct FileInvocation {
 }
 
 impl FileInvocation {
+    pub(super) fn has_parent(&self) -> bool {
+        !self.history.is_empty()
+    }
     fn new(
         config: Arc<ValidatedConfig>,
         wheel: Arc<FileWheel>,
@@ -308,6 +311,9 @@ impl Daemon {
                 invocation_id,
                 position,
             } if self.is_file_drag(invocation_id) => {
+                if self.confirm_center(invocation_id, position).is_some() {
+                    return;
+                }
                 if !self.primary_click_is_in_center(invocation_id, position)
                     && self.pointer_motion(invocation_id, position) == PointerMotionOutcome::Leaf
                 {
