@@ -297,6 +297,15 @@ fn merge(base: &mut Value, overlay: Value) {
 }
 
 fn merge_menu_overlay(base: &mut Value, mut overlay: Value) {
+    // Replace the entire leaf so a changed action type cannot inherit stale fields.
+    if let (Some(base), Some(overlay)) = (base.as_table_mut(), overlay.as_table_mut())
+        && overlay.contains_key("center")
+    {
+        base.remove("center");
+        if overlay.get("center").and_then(Value::as_bool) == Some(false) {
+            overlay.remove("center");
+        }
+    }
     if let (Some(base), Some(overlay)) = (base.as_table_mut(), overlay.as_table_mut())
         && overlay.get("fileSelection").and_then(Value::as_bool) == Some(false)
     {

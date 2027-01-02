@@ -262,6 +262,37 @@ fn draw(
 }
 
 #[test]
+fn assigned_center_draws_in_every_preset() {
+    for preset in [
+        Preset::Classic,
+        Preset::Round,
+        Preset::Clean,
+        Preset::Donut,
+        Preset::Hex,
+        Preset::Pie,
+    ] {
+        let mut config = fixture(
+            preset,
+            if preset == Preset::Classic {
+                Labels::Center
+            } else {
+                Labels::Below
+            },
+        );
+        let mut renderer = egui_renderer::EguiRenderer::default();
+        let scene = scene(&config, None);
+        let before = draw(&mut renderer, &config, scene, 1);
+        let menu = &mut Arc::make_mut(&mut config.menu).menu;
+        menu.centers.insert(
+            menu.id.clone(),
+            MenuItem::leaf("center", "Copy", swirl_core::menu::Action::exec(["true"])),
+        );
+        let after = draw(&mut renderer, &config, scene, 1);
+        assert!(before != after, "{preset:?}");
+    }
+}
+
+#[test]
 fn connectors_leave_a_gap_through_visible_captions() {
     let mut config = tests::overlay_config(2, 26.0);
     let menu = Arc::make_mut(&mut config.menu);

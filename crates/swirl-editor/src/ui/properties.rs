@@ -80,6 +80,18 @@ impl EditorApp {
     #[allow(clippy::too_many_lines)] // One inspector form, in display order.
     pub(super) fn item_properties(&mut self, ui: &mut egui::Ui) {
         let Some(mut item) = self.selection.item(&self.document.config.raw).cloned() else {
+            if self.selection.center {
+                ovenling_ui::heading(ui, "Center action");
+                ui.label(
+                    "Click or release on the center to run this action. Hovering never runs it.",
+                );
+                if ui.button("Assign center action").clicked() {
+                    self.document.finish_group();
+                    let item = crate::document::new_item(self.document.unique_id("center"), false);
+                    self.queue_set(self.selection.path(), &item);
+                }
+                return;
+            }
             ui.add_space(20.0);
             ovenling_ui::empty(
                 ui,
@@ -109,6 +121,12 @@ impl EditorApp {
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.selection.center {
+                    if ui.button("Clear center").clicked() {
+                        self.delete_selected();
+                    }
+                    return;
+                }
                 let button = ui.add(super::Icon::More.control("Organize item").frame(false));
                 super::tree::show_structure_menu(egui::Popup::menu(&button), |ui| {
                     self.structure_buttons(ui, &item);
@@ -122,6 +140,9 @@ impl EditorApp {
                 (super::ItemTab::Placement, super::Icon::Pointer, "Placement"),
                 (super::ItemTab::Advanced, super::Icon::Filter, "Advanced"),
             ] {
+                if self.selection.center && value == super::ItemTab::Placement {
+                    continue;
+                }
                 if super::tab(ui, icon, label, self.item_tab == value).clicked() {
                     self.item_tab = value;
                     self.recording_shortcut = None;
@@ -354,6 +375,30 @@ impl EditorApp {
             });
     }
 
+    fn folder_controls(&mut self, ui: &mut egui::Ui) {
+        ui.label("Folders contain another ring of items.");
+        if ui.button("Edit center action…").clicked() {
+            let mut center = self.selection.clone();
+            center.center = true;
+            self.choose(center);
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(super::Icon::FilePlus.button("Child action"))
+                .clicked()
+            {
+                self.add_item(false);
+            }
+            if ui
+                .add(super::Icon::FolderPlus.button("Child folder"))
+                .clicked()
+            {
+                self.add_item(true);
+            }
+        });
+    }
+
     fn action_properties(&mut self, ui: &mut egui::Ui, path: &DataPath, item: &mut RawItem) {
         let before = match &item.action {
             Some(RawAction::Exec { .. }) => Kind::Command,
@@ -368,9 +413,12 @@ impl EditorApp {
         let file_menu = self.document.config.raw.menus[self.selection.menu]
             .file_selection
             .is_some();
-        let kind = select_action_kind(ui, before, file_menu);
+        let kind = select_action_kind(ui, before, file_menu, self.selection.center);
         if kind != before {
             self.recording_shortcut = None;
+            if item.center.is_some() {
+                self.queue_set(path.field("center"), &Option::<RawItem>::None);
+            }
             item.action = kind.action();
             self.queue_set(path.field("action"), &item.action);
             self.queue_set(
@@ -427,30 +475,18 @@ impl EditorApp {
                 self.queue_set(path.field("action"), action);
             }
         } else {
-            ui.label("Folders contain another ring of items.");
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(super::Icon::FilePlus.button("Child action"))
-                    .clicked()
-                {
-                    self.add_item(false);
-                }
-                if ui
-                    .add(super::Icon::FolderPlus.button("Child folder"))
-                    .clicked()
-                {
-                    self.add_item(true);
-                }
-            });
+            self.folder_controls(ui);
         }
         ui.add_space(4.0);
         ui.separator();
-        if self.shortcut_field(
-            ui,
-            "Menu shortcut",
-            item.shortcut.as_deref(),
-            ShortcutKind::Menu,
-        ) {
+        if !self.selection.center
+            && self.shortcut_field(
+                ui,
+                "Menu shortcut",
+                item.shortcut.as_deref(),
+                ShortcutKind::Menu,
+            )
+        {
             self.queue_set(path.field("shortcut"), &Option::<String>::None);
         }
     }
@@ -873,7 +909,7 @@ fn file_selection_fields(ui: &mut egui::Ui, rule: &mut RawFileSelection) {
     );
 }
 
-fn select_action_kind(ui: &mut egui::Ui, before: Kind, file_menu: bool) -> Kind {
+fn select_action_kind(ui: &mut egui::Ui, before: Kind, file_menu: bool, center: bool) -> Kind {
     let kind_label = ui.label(ovenling_ui::section_title(ui, "What it does"));
     let mut kind = before;
     egui::ComboBox::from_id_salt("action-type")
@@ -890,6 +926,9 @@ fn select_action_kind(ui: &mut egui::Ui, before: Kind, file_menu: bool) -> Kind 
                 Kind::Macro,
                 Kind::Folder,
             ] {
+                if center && value == Kind::Folder {
+                    continue;
+                }
                 if !file_menu || matches!(value, Kind::Command | Kind::Folder) {
                     ui.selectable_value(&mut kind, value, value.label());
                 }

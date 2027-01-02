@@ -12,6 +12,7 @@ pub(super) enum Decision {
     Continue,
     Cancel,
     Choose,
+    Center,
 }
 
 impl Active {
@@ -63,6 +64,7 @@ impl Active {
             self.previous.push((previous, self.nav.clone()));
         }
         self.replace(wheel, nav);
+        self.pointer = Some(point);
     }
 
     pub(super) fn back(&mut self) -> Decision {
@@ -107,6 +109,7 @@ impl Active {
             return Decision::Cancel;
         }
         self.changed();
+        self.pointer = at;
         Decision::Continue
     }
 
@@ -139,7 +142,31 @@ impl Active {
         Decision::Continue
     }
 
+    pub(super) fn release_target(&self) -> Decision {
+        if self.nav.selected_index().is_none()
+            && self
+                .pointer
+                .is_some_and(|p| self.menu.center_hit(&self.nav, p).is_some())
+        {
+            Decision::Center
+        } else {
+            Decision::Choose
+        }
+    }
+
     fn motion(&mut self, point: Point, click: bool) -> Decision {
+        if click
+            && self
+                .nav
+                .parents()
+                .last()
+                .is_some_and(|p| (p.x - point.x).hypot(p.y - point.y) < 36.8)
+        {
+            return self.back();
+        }
+        if click && self.menu.center_hit(&self.nav, point).is_some() {
+            return Decision::Center;
+        }
         let radius = self.radius();
         let mut geom = self.menu.interaction.geometry;
         geom.dead_zone_px = radius * 0.5;
@@ -158,6 +185,10 @@ impl Active {
             NavigationTransition::Descended { .. } | NavigationTransition::Ascended { .. }
         ) {
             self.changed();
+            self.pointer = Some(point);
+            if matches!(update.transition, NavigationTransition::Ascended { .. }) {
+                self.pressed = false;
+            }
             return Decision::Continue;
         }
         self.pointer = Some(point);
@@ -268,7 +299,11 @@ impl Active {
                     if drag.files.as_deref() != Some(&files) {
                         return Decision::Cancel;
                     }
-                    self.motion(self.local(x - self.display.x, y - self.display.y), false);
+                    let point = self.local(x - self.display.x, y - self.display.y);
+                    if self.menu.center_hit(&self.nav, point).is_some() {
+                        return Decision::Center;
+                    }
+                    self.motion(point, false);
                     return if self
                         .nav
                         .selected_item(&self.menu.menu)
@@ -295,12 +330,14 @@ impl Active {
         {
             Decision::Continue
         } else {
-            Decision::Choose
+            self.release_target()
         }
     }
 
     pub(super) fn tick(&mut self) -> Decision {
-        if let decision @ (Decision::Choose | Decision::Cancel) = self.drag_events() {
+        if let decision @ (Decision::Choose | Decision::Center | Decision::Cancel) =
+            self.drag_events()
+        {
             return decision;
         }
         if let Some((point, due)) = self.nav.pause()

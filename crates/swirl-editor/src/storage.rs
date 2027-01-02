@@ -200,7 +200,10 @@ fn library_source<T: serde::Serialize>(
     let after_theme = draft.remove("theme");
     let before_file_rule = previous.remove("fileSelection");
     let after_file_rule = draft.remove("fileSelection");
+    let before_center = previous.remove("center");
+    let after_center = draft.remove("center");
     let managed = if before_theme != after_theme
+        || (before_center != after_center && after_center.is_none())
         || (before_file_rule != after_file_rule && after_file_rule.is_none())
     {
         managed_source
@@ -225,6 +228,15 @@ fn library_source<T: serde::Serialize>(
     }
     if before_file_rule != after_file_rule {
         apply_file_rule(&mut overlay, &managed, after_file_rule)?;
+    }
+    if before_center != after_center {
+        if let Some(center) = after_center {
+            overlay.insert("center".into(), center);
+        } else if managed.contains_key("center") {
+            overlay.insert("center".into(), Value::Boolean(false));
+        } else {
+            overlay.remove("center");
+        }
     }
     apply_edits(&mut overlay, &previous, &draft);
     if overlay.is_empty() && saved_overlay.is_none() {
@@ -647,6 +659,40 @@ action = { type = "exec", argv = ["/nix/store/example/bin/terminal"] }
             assert_eq!(overlay.len(), 2);
         }
         assert_eq!(fs::read_to_string(&managed_path).unwrap(), managed);
+    }
+
+    #[test]
+    fn managed_center_can_change_type_and_be_cleared() {
+        let dir = Temp::new();
+        fs::create_dir(dir.0.join("menus")).unwrap();
+        fs::write(
+            dir.0.join("config.nix.toml"),
+            "schemaVersion=1\ndefaultMenu='main'",
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("menus/main.nix.toml"),
+            r#"
+id="main"
+label="Main"
+center={id="quick",label="Quick",action={type="exec",argv=["true"]}}
+[[items]]
+id="east"
+label="East"
+action={type="exec",argv=["true"]}
+"#,
+        )
+        .unwrap();
+        let library = swirl_daemon::menu_store::load(&dir.0).unwrap();
+        let mut raw = library.raw.clone();
+        raw.menus[0].center.as_mut().unwrap().action =
+            Some(swirl_daemon::config::RawAction::Open {
+                target: "https://example.com".into(),
+            });
+        let saved = save_library(&dir.0, &raw, &library).unwrap();
+        assert_eq!(saved.raw, raw);
+        raw.menus[0].center = None;
+        assert_eq!(save_library(&dir.0, &raw, &saved).unwrap().raw, raw);
     }
 
     #[test]

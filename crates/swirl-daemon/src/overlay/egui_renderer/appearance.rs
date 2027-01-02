@@ -33,9 +33,27 @@ pub(super) struct Frame<'a> {
     pub(super) parents: &'a [NodePose],
     pub(super) angles: &'a [f64],
     pub(super) center_radius: f32,
+    pub(super) center_hovered: bool,
 }
 
 impl Frame<'_> {
+    fn show_action(&self) -> bool {
+        self.textures
+            .menu
+            .menu
+            .center_at(&self.textures.path)
+            .is_some()
+            && (self.scene.selected.is_none()
+                || (self.theme.labels != Labels::Center
+                    && matches!(self.textures.file_labels, FileLabels::None)))
+    }
+
+    fn inside_caption(&self) -> bool {
+        self.center_radius >= 36.0
+            && (self.theme.labels == Labels::Center
+                || matches!(self.textures.file_labels, FileLabels::Action(_)))
+    }
+
     pub(super) fn paint(&self, painter: &Painter, label_time: Option<Instant>) -> bool {
         self.textures.text.borrow_mut().begin_frame(self.density);
         let theme = self.theme;
@@ -62,29 +80,7 @@ impl Frame<'_> {
         self.paint_parents(painter, &connector_gaps);
         let origin = center(self.scene);
         self.paint_spokes(painter, &connector_gaps);
-        button(
-            painter,
-            theme.preset,
-            origin,
-            self.center_radius,
-            colors.center,
-            self.textures
-                .brushes
-                .center
-                .as_ref()
-                .map(|brush| brush.at_rotation(0.0)),
-            Stroke::new(
-                if theme.preset == Preset::Classic {
-                    2.0
-                } else {
-                    theme.border_width
-                },
-                colors.center_border,
-            ),
-        );
-        if theme.labels != Labels::Center {
-            painter.circle_filled(origin, 2.0, colors.text);
-        }
+        self.paint_center(painter, origin);
         for (index, node) in self.nodes.iter().enumerate() {
             self.paint_item(painter, index, *node);
         }
@@ -116,6 +112,77 @@ impl Frame<'_> {
         }
         self.paint_center_labels(painter, center_labels);
         labels_moving
+    }
+
+    fn paint_center(&self, painter: &Painter, origin: Pos2) {
+        let theme = self.theme;
+        let colors = &theme.colors;
+        let action = self.show_action();
+        let highlighted = action && self.center_hovered;
+        button(
+            painter,
+            theme.preset,
+            origin,
+            self.center_radius,
+            colors.center,
+            self.textures
+                .brushes
+                .center
+                .as_ref()
+                .map(|brush| brush.at_rotation(0.0)),
+            Stroke::new(
+                if highlighted || theme.preset == Preset::Classic {
+                    2.0
+                } else {
+                    theme.border_width
+                },
+                if highlighted {
+                    colors.selected_border
+                } else {
+                    colors.center_border
+                },
+            ),
+        );
+        if action {
+            let inside = self.inside_caption();
+            let size = theme
+                .icon_size
+                .min(self.center_radius * if inside { 0.58 } else { 1.15 });
+            let pos = if inside {
+                origin - vec2(0.0, self.center_radius * 0.36)
+            } else {
+                origin
+            };
+            let rect = Rect::from_center_size(pos, Vec2::splat(size));
+            let tint = if highlighted {
+                colors.selected_icon
+            } else {
+                colors.icon
+            };
+            if let Some(icon) = &self.textures.center_icon {
+                image(
+                    painter,
+                    &icon.texture,
+                    rect,
+                    if icon.tintable {
+                        tint
+                    } else {
+                        Color32::from_white_alpha(tint.a())
+                    },
+                );
+            } else {
+                painter.circle_filled(pos, size * 0.23, tint);
+                painter.circle_stroke(pos, size * 0.44, Stroke::new(1.5, tint));
+            }
+            if highlighted && theme.preset == Preset::Clean {
+                painter.line_segment(
+                    [rect.left_bottom(), rect.right_bottom()],
+                    Stroke::new(2.0, colors.selected_border),
+                );
+            }
+        } else if theme.labels != Labels::Center {
+            painter.circle_filled(origin, 2.0, colors.text);
+        }
     }
 
     fn connector_gaps(
@@ -550,24 +617,46 @@ impl Frame<'_> {
                 self.theme.labels == Labels::Center || self.scene.selected.is_some()
             }
         };
-        if !show_center {
+        let action = self.show_action();
+        let action_caption = action
+            && (self.theme.labels != Labels::None
+                || matches!(self.textures.file_labels, FileLabels::Action(_)));
+        if !show_center && !action_caption {
             return [None, None];
         }
         let origin = center(self.scene);
         let textures = self.textures;
+        let highlighted = if action {
+            self.center_hovered
+        } else {
+            self.scene.selected.is_some()
+        };
         let name = self
             .scene
             .selected
+            .filter(|_| !action)
             .and_then(|i| textures.labels.get(i))
             .and_then(Option::as_ref)
             .or(textures.ring_label.as_ref())
             .map(|texture| {
-                let text_rect = label_rect(origin, texture, textures.scale);
+                let mut text_rect = label_rect(origin, texture, textures.scale);
+                if action {
+                    let offset = if self.inside_caption() {
+                        let scale = (self.center_radius * 0.76 / text_rect.height())
+                            .min(self.center_radius * 1.78 / text_rect.width())
+                            .min(1.0);
+                        text_rect = Rect::from_center_size(origin, text_rect.size() * scale);
+                        self.center_radius * 0.39
+                    } else {
+                        self.center_radius + text_rect.height() * 0.5 + 6.0
+                    };
+                    text_rect = text_rect.translate(vec2(0.0, offset));
+                }
                 CenterLabel {
                     texture,
                     text_rect,
                     capsule: text_rect.expand2(vec2(6.0, 4.0)),
-                    tint: if self.scene.selected.is_some() {
+                    tint: if highlighted {
                         self.theme.colors.selected_text
                     } else {
                         self.theme.colors.text
@@ -577,7 +666,7 @@ impl Frame<'_> {
         let breadcrumb = textures
             .breadcrumb
             .as_ref()
-            .filter(|_| self.scene.depth > 0 && self.scene.selected.is_some())
+            .filter(|_| !action && self.scene.depth > 0 && self.scene.selected.is_some())
             .map(|texture| {
                 let text_rect = label_rect(
                     origin + vec2(0.0, self.center_radius + 13.0),
@@ -596,13 +685,15 @@ impl Frame<'_> {
 
     fn paint_center_labels(&self, painter: &Painter, [name, breadcrumb]: [Option<CenterLabel>; 2]) {
         if let Some(label) = name {
-            rectangle(
-                painter,
-                label.capsule,
-                7.0,
-                self.theme.colors.center,
-                self.textures.brushes.center.as_ref(),
-            );
+            if !(self.show_action() && self.inside_caption()) {
+                rectangle(
+                    painter,
+                    label.capsule,
+                    7.0,
+                    self.theme.colors.center,
+                    self.textures.brushes.center.as_ref(),
+                );
+            }
             self.paint_label(painter, label.texture, label.text_rect, label.tint);
         }
         if let Some(label) = breadcrumb {

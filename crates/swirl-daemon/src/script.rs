@@ -975,7 +975,10 @@ fn decode_menu(
     factories: &mut HashMap<String, RegistryKey>,
     next_handler: &mut u64,
 ) -> Result<RawMenu, ScriptError> {
-    reject_unknown(table, &["id", "label", "items", "behavior", "when"])?;
+    reject_unknown(
+        table,
+        &["id", "label", "items", "behavior", "when", "center"],
+    )?;
     let id: String = table.get("id").map_err(schema_error)?;
     let items = match table.get::<Value>("items").map_err(schema_error)? {
         Value::Table(items) => decode_array::<Table>(items)?
@@ -1027,6 +1030,11 @@ fn decode_menu(
         }
     };
     Ok(RawMenu {
+        center: table
+            .get::<Option<Table>>("center")
+            .map_err(schema_error)?
+            .map(|c| decode_item_at_depth(lua, &c, handlers, next_handler, 1).map(Box::new))
+            .transpose()?,
         file_selection: None,
         when: table
             .get::<Option<Table>>("when")
@@ -1098,6 +1106,7 @@ fn decode_item_at_depth(
             "shortcut",
             "action",
             "on_activate",
+            "center",
             "children",
         ],
     )?;
@@ -1143,6 +1152,11 @@ fn decode_item_at_depth(
         }
     };
     Ok(RawItem {
+        center: table
+            .get::<Option<Table>>("center")
+            .map_err(schema_error)?
+            .map(|c| decode_item_at_depth(lua, &c, handlers, next_handler, depth + 1).map(Box::new))
+            .transpose()?,
         id: table.get("id").map_err(schema_error)?,
         label: table.get("label").map_err(schema_error)?,
         icon: optional_string(table, "icon")?,
@@ -1886,6 +1900,26 @@ return swirl.config({{
   menus = {{{{ id = "main", label = "Main", items = {{{item}}} }}}},
 }})"#
         )
+    }
+
+    #[test]
+    fn center_leaves_accept_commands_and_nested_callbacks() {
+        let text = source(r#"{id="folder",label="Folder",center={id="nested",label="Nested",on_activate=function() end},children={{id="a",label="A",action=swirl.exec({"true"})}}}"#)
+            .replace("items =", r#"center={id="root",label="Root",action=swirl.exec({"true"})},items ="#);
+        let file = TempScript::new(&text);
+        let config = load_config_for_test(&file.0).unwrap();
+        let snapshot = config.default_menu();
+        assert_eq!(snapshot.menu.center_at(&[]).unwrap().id(), "root");
+        assert!(
+            snapshot
+                .menu
+                .center_at(&["folder".into()])
+                .unwrap()
+                .action()
+                .unwrap()
+                .handler_id()
+                .is_some()
+        );
     }
 
     #[test]

@@ -57,6 +57,7 @@ pub(super) struct RingTextures {
     ring_label: Option<TextureHandle>,
     breadcrumb: Option<TextureHandle>,
     item_icons: Vec<Option<IconTexture>>,
+    center_icon: Option<IconTexture>,
     brushes: gradient::Brushes,
     text: std::cell::RefCell<resized_text::TextCache>,
     label_fades: std::cell::RefCell<label_fades::LabelFades>,
@@ -132,6 +133,7 @@ pub(super) fn paint_preview(
         nodes: &nodes,
         parents: &parents,
         angles: &angles,
+        center_hovered: false,
         center_radius: theme.center_radius,
     }
     .paint(painter, (!cfg!(test)).then(std::time::Instant::now));
@@ -501,6 +503,10 @@ impl EguiRenderer {
                 nodes: &self.poses,
                 parents: &self.back_poses,
                 angles: &angles,
+                center_hovered: self.pointer.is_some_and(|p| {
+                    (p.x - scene.origin.x).hypot(p.y - scene.origin.y)
+                        < f64::from(theme.center_radius)
+                }),
                 center_radius: center_pose.radius,
             }
             .paint(&painter, label_time);
@@ -656,6 +662,26 @@ impl RingTextures {
             Some(texture)
         };
         let ring = menu_ring(&prepared.menu, &prepared.path).expect("validated prepared path");
+        let center = prepared.menu.menu.center_at(&prepared.path);
+        let load_icon = |item: &swirl_core::menu::MenuItem| {
+            icons.icon(item.id(), icon_scale).map(|icon| {
+                let pixels = icon
+                    .pixels_bgra()
+                    .chunks_exact(4)
+                    .map(|p| Color32::from_rgba_premultiplied(p[2], p[1], p[0], p[3]))
+                    .collect();
+                let tintable = icon
+                    .pixels_bgra()
+                    .chunks_exact(4)
+                    .all(|p| p[0] == p[3] && p[1] == p[3] && p[2] == p[3]);
+                let texture = context.load_texture(
+                    "icon",
+                    ColorImage::new([icon.width() as usize, icon.height() as usize], pixels),
+                    TextureOptions::LINEAR,
+                );
+                IconTexture { texture, tintable }
+            })
+        };
         Self {
             brushes: gradient::Brushes::new(context, &prepared.menu.theme.gradients),
             menu: Arc::clone(&prepared.menu),
@@ -671,35 +697,17 @@ impl RingTextures {
                 .map(|i| prepared.item_labels.get(i).and_then(&mut label_texture))
                 .collect(),
             ring_label: prepared.ring_label.get(0).and_then(&mut label_texture),
-            breadcrumb: prepared.ring_label.get(0).and_then(&mut label_texture),
+            breadcrumb: (if center.is_some() {
+                &prepared.breadcrumb_label
+            } else {
+                &prepared.ring_label
+            })
+            .get(0)
+            .and_then(&mut label_texture),
             text: std::cell::RefCell::new(text),
             label_fades: std::cell::RefCell::default(),
-            item_icons: ring
-                .items
-                .iter()
-                .map(|item| {
-                    icons.icon(item.id(), icon_scale).map(|icon| {
-                        let pixels = icon
-                            .pixels_bgra()
-                            .chunks_exact(4)
-                            .map(|p| Color32::from_rgba_premultiplied(p[2], p[1], p[0], p[3]))
-                            .collect();
-                        let tintable = icon
-                            .pixels_bgra()
-                            .chunks_exact(4)
-                            .all(|p| p[0] == p[3] && p[1] == p[3] && p[2] == p[3]);
-                        let texture = context.load_texture(
-                            "icon",
-                            ColorImage::new(
-                                [icon.width() as usize, icon.height() as usize],
-                                pixels,
-                            ),
-                            TextureOptions::LINEAR,
-                        );
-                        IconTexture { texture, tintable }
-                    })
-                })
-                .collect(),
+            center_icon: center.and_then(load_icon),
+            item_icons: ring.items.iter().map(load_icon).collect(),
         }
     }
 }

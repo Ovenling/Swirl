@@ -121,6 +121,7 @@ impl EditorApp {
                         menu.id == self.document.config.raw.default_menu,
                     );
                     let selection = Selection {
+                        center: false,
                         menu: index,
                         items: vec![],
                     };
@@ -184,6 +185,19 @@ impl EditorApp {
                 .id_salt("tree-scroll")
                 .show(ui, |ui| {
                     if let Some(menu) = menu {
+                        let mut center = self.preview.ring.clone();
+                        center.center = true;
+                        let caption = center.item(&self.document.config.raw).map_or_else(
+                            || "Assign center action…".to_owned(),
+                            |item| format!("Center · {}", item.label),
+                        );
+                        if ui
+                            .selectable_label(self.selection == center, caption)
+                            .clicked()
+                        {
+                            self.choose(center);
+                        }
+                        ui.separator();
                         if menu.items.is_empty() {
                             if ovenling_ui::empty(
                                 ui,
@@ -212,6 +226,7 @@ impl EditorApp {
                                 ui,
                                 &menu.items,
                                 &Selection {
+                                    center: false,
                                     menu: self.selection.menu,
                                     items: vec![],
                                 },
@@ -385,6 +400,7 @@ impl EditorApp {
                     index: target,
                 });
                 self.choose(Selection {
+                    center: false,
                     menu: selection.menu,
                     items: vec![],
                 });
@@ -407,6 +423,7 @@ impl EditorApp {
                 value,
             });
             self.choose(Selection {
+                center: false,
                 menu: index,
                 items: vec![],
             });
@@ -420,9 +437,10 @@ impl EditorApp {
             return;
         }
         let mut selected = self.selection.clone();
-        let (parent, index) = if let Some(item) = self.selection.item(&self.document.config.raw) {
+        selected.center = false;
+        let (parent, index) = if let Some(item) = selected.item(&self.document.config.raw) {
             if let Some(children) = &item.children {
-                (self.selection.path().field("children"), children.len())
+                (selected.path().field("children"), children.len())
             } else {
                 let index = selected.items.pop().unwrap_or(0) + 1;
                 (self.selection.path().parent(), index)
@@ -452,6 +470,11 @@ impl EditorApp {
         }
     }
     pub(super) fn delete_selected(&mut self) {
+        if self.selection.center {
+            self.document.finish_group();
+            self.queue_set(self.selection.path(), &Option::<RawItem>::None);
+            return;
+        }
         if self.selection.items.is_empty() {
             return;
         }
@@ -547,6 +570,7 @@ impl EditorApp {
                     index: target,
                 });
                 self.choose(Selection {
+                    center: false,
                     menu: target,
                     items: vec![],
                 });
@@ -558,6 +582,9 @@ impl EditorApp {
             let mut copy = menu.clone();
             copy.id = self.document.unique_id(&format!("{}-copy", menu.id));
             copy.label = format!("{} copy", menu.label);
+            if let Some(center) = copy.center.as_deref_mut() {
+                fresh(std::slice::from_mut(center));
+            }
             fresh(&mut copy.items);
             if let Ok(value) = literal(&copy) {
                 self.edits.push(Edit::Insert {
@@ -566,6 +593,7 @@ impl EditorApp {
                     value,
                 });
                 self.choose(Selection {
+                    center: false,
                     menu: index + 1,
                     items: vec![],
                 });
@@ -577,6 +605,7 @@ impl EditorApp {
             .clicked()
         {
             self.deleting = Some(Selection {
+                center: false,
                 menu: index,
                 items: vec![],
             });
@@ -713,6 +742,9 @@ fn folders(
 fn fresh(items: &mut [RawItem]) {
     for item in items {
         item.id = format!("item-{}", uuid::Uuid::new_v4());
+        if let Some(center) = item.center.as_deref_mut() {
+            fresh(std::slice::from_mut(center));
+        }
         if let Some(children) = &mut item.children {
             fresh(children);
         }

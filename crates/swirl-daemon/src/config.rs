@@ -115,6 +115,26 @@ pub struct MenuSnapshot {
     pub theme: Arc<crate::theme::Theme>,
 }
 
+impl MenuSnapshot {
+    /// Radius of the center button in logical pixels.
+    #[must_use]
+    pub fn center_radius(&self) -> f32 {
+        self.theme.center_radius
+    }
+
+    pub(crate) fn center_hit(
+        &self,
+        nav: &swirl_core::navigation::Navigation,
+        point: swirl_core::geometry::Point,
+    ) -> Option<&MenuItem> {
+        let origin = nav.origin();
+        let distance = (point.x - origin.x).hypot(point.y - origin.y);
+        let center = self.menu.center_at(nav.path())?;
+        // All theme center radii fit inside the navigation dead zone (at least 66px).
+        (distance < f64::from(self.center_radius())).then_some(center)
+    }
+}
+
 /// Opt-in behavior of one menu, retained for the entire invocation.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -586,18 +606,73 @@ fn validate_absolute_directory(
     Ok(path)
 }
 
-fn convert_menu(raw: RawMenu) -> Result<Menu, ConfigError> {
+fn convert_menu(mut raw: RawMenu) -> Result<Menu, ConfigError> {
+    let mut menu = Menu::new(raw.id.clone(), Vec::new());
+    let file = raw.file_selection.is_some();
+    collect_centers(
+        &mut menu,
+        &raw.id,
+        raw.center.take(),
+        &mut raw.items,
+        file,
+        &mut Vec::new(),
+    )?;
     let items = raw
         .items
         .into_iter()
         .enumerate()
         .map(|(index, item)| convert_item(item, &raw.id, &[index]))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Menu::new(raw.id, items))
+    menu.items = items;
+    Ok(menu)
+}
+
+fn collect_centers(
+    menu: &mut Menu,
+    owner: &str,
+    center: Option<Box<RawItem>>,
+    items: &mut [RawItem],
+    file: bool,
+    path: &mut Vec<usize>,
+) -> Result<(), ConfigError> {
+    if let Some(center) = center {
+        if center.action.is_none()
+            || center.children.is_some()
+            || center.center.is_some()
+            || center.angle.is_some()
+            || center.shortcut.is_some()
+        {
+            return Err(ConfigError::InvalidCenter {
+                item_id: owner.to_owned(),
+            });
+        }
+        validate_label(
+            &center.label,
+            format!("item {:?} in menu {:?}", center.id, menu.id),
+        )?;
+        if file {
+            validate_file_menu_items(std::slice::from_ref(center.as_ref()), &menu.id)?;
+        }
+        let leaf = convert_item(*center, &menu.id, path)?;
+        menu.centers.insert(owner.to_owned(), leaf);
+    }
+    for (index, item) in items.iter_mut().enumerate() {
+        if let Some(children) = &mut item.children {
+            path.push(index);
+            collect_centers(menu, &item.id, item.center.take(), children, file, path)?;
+            path.pop();
+        } else if item.center.is_some() {
+            return Err(ConfigError::InvalidCenter {
+                item_id: item.id.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn convert_item(raw: RawItem, menu_id: &str, item_path: &[usize]) -> Result<MenuItem, ConfigError> {
     let RawItem {
+        center: _,
         id,
         label,
         icon,
@@ -729,7 +804,7 @@ fn validate_label(label: &str, location: String) -> Result<(), ConfigError> {
 
 fn validate_menu_stable_ids(menu: &Menu) -> Result<(), ConfigError> {
     validate_stable_id(&menu.id, format!("menu {:?}", menu.id))?;
-    for item in &menu.items {
+    for item in menu.items.iter().chain(menu.centers.values()) {
         validate_item_stable_ids(&menu.id, item)?;
     }
     Ok(())
@@ -804,7 +879,7 @@ fn collect_stable_ids(
     stable_ids: &mut HashMap<String, String>,
 ) -> Result<(), ConfigError> {
     record_stable_id(stable_ids, &menu.id, format!("menu {:?}", menu.id))?;
-    for item in &menu.items {
+    for item in menu.items.iter().chain(menu.centers.values()) {
         record_item_stable_ids(stable_ids, &menu.id, item)?;
     }
     Ok(())
@@ -916,6 +991,8 @@ pub struct RawConfig {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawMenu {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center: Option<Box<RawItem>>,
     #[serde(default)]
     pub when: Option<crate::conditions::Conditions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -932,6 +1009,8 @@ pub struct RawMenu {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center: Option<Box<RawItem>>,
     pub id: String,
     pub label: String,
     #[serde(default)]
@@ -1079,6 +1158,11 @@ pub enum ConfigError {
         "menu {menu_id:?}: fileSelection requires all = true or a nonempty list of distinct kinds"
     )]
     InvalidFileSelection { menu_id: String },
+    /// Center actions must be leaves owned by a menu or folder.
+    #[error(
+        "invalid center on {item_id:?}: use a leaf without angle or shortcut on a menu or folder"
+    )]
+    InvalidCenter { item_id: String },
     /// File context can be passed to command actions.
     #[error("item {item_id:?} in file menu {menu_id:?} must use an exec action")]
     InvalidFileMenuAction { menu_id: String, item_id: String },
@@ -1234,6 +1318,7 @@ impl ConfigError {
             Self::InvalidInput { .. } => "invalid_input",
             Self::InvalidConditions => "invalid_conditions",
             Self::InvalidFileSelection { .. } => "invalid_file_selection",
+            Self::InvalidCenter { .. } => "invalid_center",
             Self::InvalidFileMenuAction { .. } => "invalid_file_menu_action",
             Self::Toml => "invalid_toml",
             Self::UnsupportedSchemaVersion { .. } => "unsupported_schema",
@@ -1325,6 +1410,108 @@ id = "terminal"
 label = "Terminal"
 action = { type = "exec", argv = ["foot"] }
 "#;
+
+    const CENTERS: &str = r#"
+schemaVersion = 1
+defaultMenu = "main"
+[[menus]]
+id = "main"
+label = "Main"
+[menus.center]
+id = "quick"
+label = "Quick"
+action = { type = "exec", argv = ["one"] }
+[[menus.items]]
+id = "folder"
+label = "Folder"
+[menus.items.center]
+id = "nested"
+label = "Nested"
+action = { type = "exec", argv = ["two"] }
+[[menus.items.children]]
+id = "outer"
+label = "Outer"
+action = { type = "exec", argv = ["three"] }
+"#;
+
+    #[test]
+    fn centers_follow_the_current_ring_without_taking_a_sector() {
+        use swirl_core::{geometry::Point, navigation::Navigation};
+        let config = ValidatedConfig::parse(CENTERS).unwrap();
+        let snapshot = config.default_menu();
+        let menu = &snapshot.menu;
+        let mut nav = Navigation::new(Point::new(300.0, 300.0));
+        assert_eq!(menu.items.len(), 1);
+        assert!(nav.selected_index().is_none());
+        assert_eq!(
+            snapshot.center_hit(&nav, nav.origin()).unwrap().id(),
+            "quick"
+        );
+        assert!(
+            snapshot
+                .center_hit(&nav, Point::new(360.0, 300.0))
+                .is_none()
+        );
+        nav.select_index(menu, 0).unwrap();
+        nav.activate_selected(menu).unwrap();
+        assert_eq!(nav.current_ring(menu).unwrap().len(), 1);
+        assert_eq!(
+            snapshot.center_hit(&nav, nav.origin()).unwrap().id(),
+            "nested"
+        );
+        assert!(snapshot.center_hit(&nav, nav.parents()[0]).is_none());
+        assert_eq!(
+            menu.item_by_id("nested").unwrap().action(),
+            Some(&Action::exec(["two"]))
+        );
+        nav.ascend(menu).unwrap();
+        assert_eq!(menu.center_at(nav.path()).unwrap().id(), "quick");
+        assert!(
+            ValidatedConfig::parse(MINIMAL)
+                .unwrap()
+                .default_menu()
+                .menu
+                .center_at(&[])
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn center_validation_includes_ids_placement_and_file_action_rules() {
+        for bad in [
+            CENTERS.replace("nested", "quick"),
+            CENTERS.replace("nested", "outer"),
+            CENTERS.replace("id = \"nested\"", "id = 'nested'\nangle = 60"),
+            CENTERS.replace("[\"one\"]", "[]"),
+        ] {
+            assert!(ValidatedConfig::parse(&bad).is_err(), "{bad}");
+        }
+        let file = CENTERS.replace(
+            "[menus.center]",
+            "fileSelection = { all = true }\n[menus.center]",
+        );
+        let config = ValidatedConfig::parse(&file).unwrap();
+        let paths = [PathBuf::from("/tmp/example.png")];
+        let matched = config.file_menu("main", &paths).unwrap();
+        assert_eq!(matched.paths, paths);
+        assert_eq!(
+            matched
+                .snapshot
+                .menu
+                .center_at(&["folder".into()])
+                .unwrap()
+                .id(),
+            "nested"
+        );
+        let invalid = file.replace(
+            "type = \"exec\", argv = [\"two\"]",
+            "type = 'hotkey', keys = 'Ctrl+C'",
+        );
+        assert!(matches!(
+            ValidatedConfig::parse(&invalid),
+            Err(ConfigError::InvalidFileMenuAction { .. })
+        ));
+    }
 
     static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(1);
 

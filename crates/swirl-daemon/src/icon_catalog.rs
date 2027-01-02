@@ -552,7 +552,7 @@ fn collect_requests(
     desktop_icon_cache: &mut HashMap<String, Option<String>>,
     requests: &mut Vec<ItemRequest>,
 ) {
-    for item in &menu.items {
+    for item in menu.items.iter().chain(menu.centers.values()) {
         collect_item_requests(item, desktop_roots, desktop_icon_cache, requests);
     }
 }
